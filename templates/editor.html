@@ -1,0 +1,260 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- the code editor sol ui embeds (monaco, the editor from vs code). rust talks to
+     it through window.sol_editor, it answers with window.ipc.postMessage -->
+<style>
+  html, body, #root { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: var(--bg, #1e1e1e); }
+  #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+            font: 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #8a8a8a; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="status">loading the editor…</div>
+<script>
+  const monaco_base = "__MONACO_BASE__";
+  const sol_types = __SOL_DTS__;
+
+  // messages to rust. outside the app (tests), collect them instead
+  window.__sent = [];
+  function send(message) {
+    if (window.ipc && window.ipc.postMessage) window.ipc.postMessage(JSON.stringify(message));
+    else window.__sent.push(message);
+  }
+  send({ type: "loaded" });
+
+  // rust may call sol_editor before monaco has loaded; queue those calls
+  const pending = [];
+  let ready = false;
+  function later(name) {
+    return (...args) => { if (ready) impl[name](...args); else pending.push([name, args]); };
+  }
+  const impl = {};
+  window.sol_editor = {
+    open: later("open"),
+    set_value: later("set_value"),
+    set_theme: later("set_theme"),
+    focus: later("focus"),
+  };
+
+  const give_up = setTimeout(() => send({ type: "failed", reason: "the editor took too long to load (are you offline?)" }), 20000);
+  function failed(reason) {
+    clearTimeout(give_up);
+    document.getElementById("status").textContent = "couldn't load the editor";
+    send({ type: "failed", reason: String(reason) });
+  }
+  window.addEventListener("error", (event) => { if (!ready) failed(event.message); });
+</script>
+<script src="__MONACO_BASE__/vs/loader.js" onerror="failed('couldn\'t download the editor')"></script>
+<script>
+  // workers load from the cdn through a tiny blob script, which works from any page origin
+  window.MonacoEnvironment = {
+    getWorker(_id, _label) {
+      const source = `self.MonacoEnvironment = { baseUrl: "${monaco_base}/" }; importScripts("${monaco_base}/vs/base/worker/workerMain.js");`;
+      return new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));
+    },
+  };
+
+  require.config({ paths: { vs: monaco_base + "/vs" } });
+  require(["vs/editor/editor.main"], start, failed);
+
+  let editor = null;
+  let applying = false;
+  let change_timer = null;
+  const models = new Map();
+
+  function start() {
+    clearTimeout(give_up);
+    const ts = monaco.languages.typescript;
+    const options = {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeJs,
+      allowJs: true,
+      checkJs: false,
+      allowNonTsExtensions: true,
+      esModuleInterop: true,
+      noEmit: true,
+      strict: false,
+      lib: ["es2022"],
+    };
+    for (const defaults of [ts.typescriptDefaults, ts.javascriptDefaults]) {
+      defaults.setCompilerOptions(options);
+      defaults.addExtraLib(sol_types, "file:///node_modules/@types/sol/index.d.ts");
+      defaults.setEagerModelSync(true);
+    }
+    // javascript: syntax errors only, so untyped code doesn't drown in squiggles
+    ts.javascriptDefaults.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: false });
+    ts.typescriptDefaults.setDiagnosticsOptions({ noSemanticValidation: false, noSyntaxValidation: false });
+
+    add_snippets();
+
+    document.getElementById("status").remove();
+    editor = monaco.editor.create(document.getElementById("root"), {
+      automaticLayout: true,
+      fontFamily: "'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace",
+      fontLigatures: true,
+      fontSize: 13,
+      lineHeight: 20,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      smoothScrolling: true,
+      cursorSmoothCaretAnimation: "on",
+      padding: { top: 12, bottom: 12 },
+      tabSize: 2,
+      renderLineHighlight: "line",
+      fixedOverflowWidgets: true,
+      bracketPairColorization: { enabled: true },
+      guides: { bracketPairs: "active", indentation: true },
+      suggest: { showStatusBar: true, preview: true },
+      quickSuggestions: { other: true, comments: false, strings: true },
+      scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
+      overviewRulerBorder: false,
+    });
+
+    editor.onDidChangeModelContent(() => {
+      if (applying) return;
+      const model = editor.getModel();
+      const id = model && model.__sol_id;
+      if (!id) return;
+      clearTimeout(change_timer);
+      change_timer = setTimeout(() => send({ type: "change", id, value: model.getValue() }), 120);
+    });
+    // ctrl+s saves the project, like everywhere else in the app
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+      flush();
+      send({ type: "save" });
+    });
+
+    ready = true;
+    for (const [name, args] of pending.splice(0)) impl[name](...args);
+    send({ type: "ready" });
+  }
+
+  // send the latest text right away (before saving / switching documents)
+  function flush() {
+    if (!change_timer || !editor) return;
+    clearTimeout(change_timer);
+    change_timer = null;
+    const model = editor.getModel();
+    if (model && model.__sol_id) send({ type: "change", id: model.__sol_id, value: model.getValue() });
+  }
+
+  function model_for(id, language) {
+    const key = id + ":" + language;
+    let model = models.get(key);
+    if (!model) {
+      const extension = language === "typescript" ? "ts" : "js";
+      model = monaco.editor.createModel("", language, monaco.Uri.parse(`file:///sol_ui/${id}.${extension}`));
+      model.__sol_id = id;
+      models.set(key, model);
+    }
+    return model;
+  }
+
+  function replace_text(model, value) {
+    if (model.getValue() === value) return;
+    applying = true;
+    try {
+      // keep undo history and the cursor where possible
+      model.pushEditOperations([], [{ range: model.getFullModelRange(), text: value }], () => null);
+    } finally {
+      applying = false;
+    }
+  }
+
+  // show document `id` (switching models keeps each one's undo + scroll)
+  impl.open = ({ id, language, value, read_only }) => {
+    flush();
+    const model = model_for(id, language);
+    replace_text(model, value);
+    if (editor.getModel() !== model) editor.setModel(model);
+    editor.updateOptions({ readOnly: !!read_only });
+  };
+
+  // the app changed the text (e.g. the code tab regenerated); ignore while typing
+  impl.set_value = ({ id, value }) => {
+    for (const model of models.values()) {
+      if (model.__sol_id !== id) continue;
+      if (model === editor.getModel() && editor.hasTextFocus()) continue;
+      replace_text(model, value);
+    }
+  };
+
+  impl.set_theme = ({ dark, background, accent, line_highlight }) => {
+    document.documentElement.style.setProperty("--bg", background);
+    monaco.editor.defineTheme("sol", {
+      base: dark ? "vs-dark" : "vs",
+      inherit: true,
+      rules: [],
+      colors: {
+        "editor.background": background,
+        "editorGutter.background": background,
+        "editor.lineHighlightBackground": line_highlight,
+        "editor.lineHighlightBorder": "#00000000",
+        "editorCursor.foreground": accent,
+        "focusBorder": "#00000000",
+      },
+    });
+    monaco.editor.setTheme("sol");
+  };
+
+  impl.focus = () => editor.focus();
+
+  // sol-shaped snippets on top of the normal typescript suggestions
+  function add_snippets() {
+    const snippet = (label, documentation, text) => ({ label, documentation, text });
+    const snippets = [
+      snippet("define_command", "a new slash command", [
+        'import { define_command, opt } from "sol";',
+        "",
+        "export default define_command({",
+        '\tname: "${1:my_command}",',
+        '\tdescription: "${2:what it does}",',
+        "\toptions: {",
+        '\t\t${3:text}: opt.string("${4:some text}"),',
+        "\t},",
+        "\trun: async (ctx, args) => {",
+        "\t\tawait ctx.reply(`hello \\${ctx.user.username}!`);$0",
+        "\t},",
+        "});",
+      ].join("\n")),
+      snippet("run function", "a function actions and nodes can call", [
+        "/** @param {import(\"sol/runtime\").scope} s */",
+        "export async function ${1:run}(s, args, vars) {",
+        "\tawait s.reply({ content: \"hi\" });$0",
+        "}",
+      ].join("\n")),
+      snippet("reply", "answer the command", 'await ctx.reply("${1:message}");'),
+      snippet("reply embed", "answer with an embed", 'await ctx.reply(ctx.embed({ title: "${1:title}", description: "${2:text}" }));'),
+      snippet("defer", "show 'thinking...' for slow work", "await ctx.defer();"),
+      snippet("store", "save something that survives restarts", 'ctx.store.set(`${1:key}:\\${ctx.user.id}`, ${2:value});'),
+      snippet("opt.string", "a text option", '${1:name}: opt.string("${2:description}"${3:, { required: true \\}}),'),
+      snippet("opt.user", "a user option", '${1:member}: opt.user("${2:who}"${3:, { required: true \\}}),'),
+    ];
+    for (const language of ["typescript", "javascript"]) {
+      monaco.languages.registerCompletionItemProvider(language, {
+        provideCompletionItems(model, position) {
+          const word = model.getWordUntilPosition(position);
+          const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
+          return {
+            suggestions: snippets.map((item) => ({
+              label: item.label,
+              kind: monaco.languages.CompletionItemKind.Snippet,
+              documentation: item.documentation,
+              detail: "sol snippet",
+              insertText: item.text,
+              insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+              range,
+              sortText: "~" + item.label,
+            })),
+          };
+        },
+      });
+    }
+  }
+</script>
+</body>
+</html>

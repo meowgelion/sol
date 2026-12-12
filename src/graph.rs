@@ -122,7 +122,7 @@ mod tests {
         let project = project::default();
         let mut e = emitter::new(&project);
         emit(&mut e, &graph);
-        let code = e.finish(codegen::location::feature, &[]);
+        let code = e.finish();
         assert!(code.contains("if (compare(\"1\", \"equals\", \"1\")) {"), "{code}");
         assert!(code.contains("} else {"), "{code}");
         assert!(code.contains("content: \"yes\""), "{code}");
@@ -144,7 +144,7 @@ mod tests {
         let project = project::default();
         let mut e = emitter::new(&project);
         emit(&mut e, &graph);
-        let code = e.finish(codegen::location::feature, &[]);
+        let code = e.finish();
         assert!(code.contains("loops back"), "{code}");
         assert_eq!(code.matches("s.bot.log.info").count(), 2);
     }

@@ -112,6 +112,12 @@ export global bridge {
     callback project_description_edited(string);
     callback page_changed(string);
 
+    // the code editor: "unavailable" (text box), "loading", "ready" or "failed"
+    in property <string> monaco_state: "unavailable";
+    callback editor_bounds(float, float, float, float);
+    callback editor_wanted_changed(bool);
+    callback theme_changed();
+
     // commands page
     in property <[command_row]> commands;
     in property <int> selected_command: -1;
@@ -158,6 +164,8 @@ export global bridge {
     callback option_edited(int, string /* key */, string /* value */);
     callback option_required_toggled(int, bool);
     callback open_graph();
+    callback command_code_edited(string);
+    callback discard_code();
 
     // shared by the commands and events pages: the action list of whatever is selected
     in property <[action_row]> actions;
@@ -210,6 +218,7 @@ export global bridge {
     in property <string> sc_name;
     in property <string> sc_name_error;
     in-out property <int> sc_role_index;
+    in-out property <string> sc_role: "module";
     in property <string> sc_source;
     in property <string> sc_usage;
 

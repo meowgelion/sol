@@ -143,16 +143,16 @@ fn option_to_row(option: &command_option) -> option_row {
     }
 }
 
-/// regenerate the code tab
+/// regenerate the code tab (live: called after every edit)
 pub fn update_preview(c: &ctx) {
     let Some(index) = c.sel.borrow().command else { return };
     let code = {
         let st = c.st.borrow();
         let Some(command) = st.project.commands.get(index) else { return };
-        let (code, problems) = crate::codegen::command_source(&st.project, command);
-        if problems.is_empty() { code } else { format!("// problems:\n// - {}\n\n{code}", problems.join("\n// - ")) }
+        crate::codegen::command_source(&st.project, command).0
     };
-    c.ui().global::<bridge>().set_code_preview(code.into());
+    c.ui().global::<bridge>().set_code_preview(code.as_str().into());
+    crate::code_tab::command_code_changed(c, &code);
 }
 
 fn select(c: &ctx, index: Option<usize>) {
@@ -165,6 +165,7 @@ fn select(c: &ctx, index: Option<usize>) {
     ui.global::<bridge>().set_selected_command(index.map(|i| i as i32).unwrap_or(-1));
     push_detail(c);
     editor::push_actions(c);
+    crate::code_tab::sync(c);
 }
 
 fn with_command<r>(c: &ctx, f: impl FnOnce(&mut command) -> r) -> Option<r> {
@@ -287,6 +288,9 @@ pub fn wire(c: &ctx) {
                 c.ui().global::<bridge>().set_cmd_name(name.into());
             }
             edited(&c);
+            if key == "name" {
+                crate::code_tab::sync(&c);
+            }
         }
     });
 
@@ -301,8 +305,24 @@ pub fn wire(c: &ctx) {
     bridge.on_command_mode_changed({
         let c = c.clone();
         move |label| {
+            let mode = command_mode::from_label(&label);
+            // switching to code starts from what the command generates today
+            let generated = {
+                let st = c.st.borrow();
+                c.sel
+                    .borrow()
+                    .command
+                    .and_then(|i| st.project.commands.get(i))
+                    .map(|cmd| crate::codegen::command_source(&st.project, cmd).0)
+            };
             with_command(&c, |command| {
-                command.mode = command_mode::from_label(&label);
+                if command.mode == mode {
+                    return;
+                }
+                if mode == command_mode::code && command.code.trim().is_empty() {
+                    command.code = generated.unwrap_or_default();
+                }
+                command.mode = mode;
                 if command.mode == command_mode::graph && command.graph.nodes.is_empty() {
                     crate::graph::ensure_start(&mut command.graph);
                 }

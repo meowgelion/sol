@@ -4,6 +4,8 @@
 #![allow(non_camel_case_types, non_upper_case_globals)]
 
 mod catalog;
+mod code_editor;
+mod code_tab;
 mod codegen;
 mod commands;
 mod config;
@@ -174,6 +176,7 @@ fn main() -> Result<(), slint::PlatformError> {
     graph_page::wire(&c);
     scripts::wire(&c);
     run_page::wire(&c);
+    code_tab::wire(&c);
 
     ui.global::<bridge>().on_page_changed({
         let c = c.clone();
@@ -206,6 +209,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             editor::push_actions(&c);
             editor::push_palette(&c, "");
+            code_tab::sync(&c);
         }
     });
 

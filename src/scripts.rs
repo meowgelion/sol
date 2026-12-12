@@ -14,6 +14,11 @@ pub const module_template: &str = r#"// a module: export functions that actions 
 //
 // import from "sol" (the framework) or "sol/runtime" (sol ui helpers) if you need them.
 
+/**
+ * @param {import("sol/runtime").scope} s
+ * @param {Record<string, any>} args
+ * @param {Record<string, any>} vars
+ */
 export async function run(s, args, vars) {
   const roll = Math.floor(Math.random() * 6) + 1;
   await s.reply({ content: `${s.user?.username} rolled a ${roll} 🎲` });
@@ -81,6 +86,7 @@ pub fn push_detail(c: &ctx) {
     bridge.set_sc_name(script.name.as_str().into());
     bridge.set_sc_name_error(problems(c, index).into());
     bridge.set_sc_role_index(if script.role == script_role::command { 1 } else { 0 });
+    bridge.set_sc_role(script.role.label().into());
     bridge.set_sc_source(script.source.as_str().into());
     bridge.set_sc_usage(usage(script.role, &script.name).into());
 }
@@ -89,6 +95,7 @@ fn select(c: &ctx, index: Option<usize>) {
     c.sel.borrow_mut().script = index;
     c.ui().global::<bridge>().set_selected_script(index.map(|i| i as i32).unwrap_or(-1));
     push_detail(c);
+    crate::code_tab::sync(c);
 }
 
 fn refresh_row(c: &ctx, index: usize) {
@@ -202,6 +209,7 @@ pub fn wire(c: &ctx) {
             bridge.set_sc_name_error(problems(&c, index).into());
             refresh_row(&c, index);
             editor::push_script_names(&c);
+            crate::code_tab::sync(&c);
             c.dirty();
         }
     });
@@ -211,6 +219,9 @@ pub fn wire(c: &ctx) {
         move |role_index| {
             let Some(index) = c.sel.borrow().script else { return };
             let role = if role_index == 1 { script_role::command } else { script_role::module };
+            if c.st.borrow().project.scripts.get(index).map(|s| s.role) == Some(role) {
+                return;
+            }
             c.st.borrow_mut().project.scripts[index].role = role;
             push_detail(&c);
             refresh_row(&c, index);

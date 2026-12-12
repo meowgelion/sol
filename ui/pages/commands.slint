@@ -3,6 +3,7 @@ import { theme } from "../theme.slint";
 import { bridge, command_row } from "../bridge.slint";
 import { card, caption, section_title, icon_button, bar_button, empty_state, list_row, selector_bar, labeled, badge } from "../components.slint";
 import { actions_editor } from "../actions_editor.slint";
+import { code_area } from "../code_area.slint";
 
 component option_editor inherits Rectangle {
     in property <int> index;
@@ -298,7 +299,7 @@ component command_details inherits VerticalLayout {
                     text: "built with";
                     horizontal-stretch: 1;
                     ComboBox {
-                        model: ["actions", "node graph", "script"];
+                        model: ["actions", "node graph", "script", "code"];
                         current-index <=> bridge.cmd_mode_index;
                         selected(value) => { bridge.command_mode_changed(value); }
                     }
@@ -367,6 +368,41 @@ component command_details inherits VerticalLayout {
                     text: "open node graph";
                     accent: true;
                     clicked => { bridge.open_graph(); }
+                }
+            }
+        }
+    }
+
+    if bridge.cmd_mode == "code": card {
+        HorizontalLayout {
+            padding: 20px;
+            spacing: 16px;
+            Image {
+                source: @image-url("../icons/scripts.svg");
+                width: 28px;
+                colorize: theme.accent;
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                section_title { text: "this command runs code you wrote"; }
+                caption { text: "edit it on the code tab. switching back to actions keeps your code around until you discard it."; }
+            }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 4px;
+                    bar_button {
+                        icon: @image-url("../icons/trash.svg");
+                        text: "discard code";
+                        clicked => { bridge.discard_code(); }
+                    }
+                    bar_button {
+                        icon: @image-url("../icons/scripts.svg");
+                        text: "edit code";
+                        accent: true;
+                        clicked => { bridge.command_tab = "code"; }
+                    }
                 }
             }
         }
@@ -526,14 +562,15 @@ export component commands_page inherits HorizontalLayout {
             padding: 28px;
             padding-top: 12px;
             spacing: 8px;
-            caption { text: "the typescript this command exports to. it's regenerated on every export, so edit the command instead."; }
-            TextEdit {
-                text: bridge.code_preview;
-                read-only: true;
-                wrap: no-wrap;
-                font-size: 13px;
-                font-family: theme.mono;
+            caption {
+                text: bridge.cmd_mode == "code"
+                    ? "this command runs the code below. it's yours: edits are saved with the project and exported as-is."
+                    : "the typescript this command exports to, updated live as you edit. start typing to take it over and edit it by hand.";
+            }
+            code_area {
                 vertical-stretch: 1;
+                text: bridge.code_preview;
+                edited(value) => { bridge.command_code_edited(value); }
             }
         }
     }

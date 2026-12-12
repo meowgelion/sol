@@ -1,9 +1,11 @@
-import { LineEdit, TextEdit, ComboBox, ListView } from "std-widgets.slint";
+import { LineEdit, ListView } from "std-widgets.slint";
 import { theme } from "../theme.slint";
 import { bridge } from "../bridge.slint";
-import { card, caption, icon_button, bar_button, empty_state, list_row, labeled } from "../components.slint";
+import { card, caption, icon_button, bar_button, empty_state, list_row, labeled, selector_bar } from "../components.slint";
+import { code_area } from "../code_area.slint";
 
 export component scripts_page inherits HorizontalLayout {
+
     Rectangle {
         width: 280px;
         VerticalLayout {
@@ -103,25 +105,24 @@ export component scripts_page inherits HorizontalLayout {
                             edited(value) => { bridge.script_name_edited(value); }
                         }
                     }
+                    // segmented instead of a dropdown: a dropdown would open
+                    // underneath the code editor, which sits on top of the ui
                     labeled {
                         text: "kind";
                         horizontal-stretch: 1;
-                        ComboBox {
-                            model: ["module", "command"];
-                            current-index <=> bridge.sc_role_index;
-                            selected => { bridge.script_role_changed(self.current-index); }
+                        selector_bar {
+                            items: ["module", "command"];
+                            current <=> bridge.sc_role;
+                            changed current => { bridge.script_role_changed(self.current == "command" ? 1 : 0); }
                         }
                     }
                 }
                 caption { text: bridge.sc_usage; }
             }
         }
-        TextEdit {
+        code_area {
             vertical-stretch: 1;
             text: bridge.sc_source;
-            font-family: theme.mono;
-            font-size: 13px;
-            wrap: no-wrap;
             edited(value) => { bridge.script_source_edited(value); }
         }
     }

@@ -29,6 +29,18 @@ export component app_window inherits Window {
     property <string> current_page: bridge.page;
     changed current_page => { bridge.page_changed(self.current_page); }
 
+    // the code editor is a separate (webview) window on top of the ui, so rust
+    // needs to know when a page that shows it is open
+    property <bool> editor_wanted: (bridge.page == "scripts" && bridge.selected_script >= 0)
+        || (bridge.page == "commands" && bridge.command_tab == "code" && bridge.selected_command >= 0);
+    changed editor_wanted => { bridge.editor_wanted_changed(self.editor_wanted); }
+    property <bool> dark_now: theme.dark;
+    property <color> accent_now: theme.accent;
+    property <bool> black_now: theme.black;
+    changed dark_now => { bridge.theme_changed(); }
+    changed accent_now => { bridge.theme_changed(); }
+    changed black_now => { bridge.theme_changed(); }
+
     // follow windows / light / dark / black, plus the accent color
     property <int> theme_choice: bridge.theme_index;
     property <int> accent_choice: bridge.accent_index;

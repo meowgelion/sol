@@ -68,16 +68,19 @@ pub enum command_mode {
     graph,
     /// an imported javascript module does the work
     script,
+    /// hand-edited typescript (from the code tab)
+    code,
 }
 
 impl command_mode {
-    pub const all: [command_mode; 3] = [command_mode::actions, command_mode::graph, command_mode::script];
+    pub const all: [command_mode; 4] = [command_mode::actions, command_mode::graph, command_mode::script, command_mode::code];
 
     pub fn label(self) -> &'static str {
         match self {
             command_mode::actions => "actions",
             command_mode::graph => "node graph",
             command_mode::script => "script",
+            command_mode::code => "code",
         }
     }
 
@@ -110,6 +113,9 @@ pub struct command {
     /// folder this command sits in, by name ("" = not in a folder)
     #[serde(default)]
     pub folder: String,
+    /// the typescript source when mode is "code"
+    #[serde(default)]
+    pub code: String,
 }
 
 pub const option_kinds: [&str; 8] = ["string", "integer", "number", "boolean", "user", "channel", "role", "attachment"];
