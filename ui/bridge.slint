@@ -221,7 +221,8 @@ export global bridge {
     callback clear_console();
 
     // settings
-    in-out property <int> theme_index: 0; // system, light, dark
+    in-out property <int> theme_index: 0; // system, light, dark, black
+    in-out property <int> accent_index: 0;
     in-out property <bool> snap_to_grid: true;
     in property <string> app_version;
     callback settings_changed();

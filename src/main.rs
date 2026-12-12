@@ -62,6 +62,9 @@ fn headless_export(args: &[String]) -> Option<i32> {
     }
 }
 
+const themes: [&str; 4] = ["system", "light", "dark", "black"];
+const accents: [&str; 6] = ["blue", "purple", "green", "orange", "pink", "graphite"];
+
 /// a monospace font that's actually installed
 fn mono_font() -> &'static str {
     if cfg!(windows) {
@@ -100,11 +103,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let config = &st.borrow().config;
         let bridge = ui.global::<bridge>();
         bridge.set_app_version(concat!("v", env!("CARGO_PKG_VERSION")).into());
-        bridge.set_theme_index(match config.theme.as_str() {
-            "light" => 1,
-            "dark" => 2,
-            _ => 0,
-        });
+        bridge.set_theme_index(themes.iter().position(|t| *t == config.theme).unwrap_or(0) as i32);
+        bridge.set_accent_index(accents.iter().position(|a| *a == config.accent).unwrap_or(0) as i32);
         bridge.set_snap_to_grid(config.snap_to_grid);
     }
     ui.global::<bridge>().on_settings_changed({
@@ -113,7 +113,8 @@ fn main() -> Result<(), slint::PlatformError> {
             let ui = ui.unwrap();
             let bridge = ui.global::<bridge>();
             let mut st = st.borrow_mut();
-            st.config.theme = ["system", "light", "dark"][bridge.get_theme_index().clamp(0, 2) as usize].into();
+            st.config.theme = themes[bridge.get_theme_index().clamp(0, 3) as usize].into();
+            st.config.accent = accents[bridge.get_accent_index().clamp(0, 5) as usize].into();
             st.config.snap_to_grid = bridge.get_snap_to_grid();
             config::save(&st.config);
         }

@@ -1,32 +1,41 @@
 // winui 3 inspired colors and type ramp. follows the fluent palette's
-// light/dark scheme so the whole app switches together.
+// light/dark scheme so the whole app switches together. "black" is the dark
+// scheme with true-black surfaces; the accent is picked in settings.
 
 import { Palette } from "std-widgets.slint";
 
 export global theme {
     out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    // set when the user picks the black theme (only matters in dark mode)
+    in-out property <bool> black;
+    property <bool> oled: dark && black;
 
     // surfaces (mica base -> layer -> card)
-    out property <color> base: dark ? #202020 : #f3f3f3;
-    out property <color> layer: dark ? #272727 : #f9f9f9;
-    out property <color> card: dark ? #2d2d2d : #ffffff;
-    out property <color> card_hover: dark ? #333333 : #f7f7f7;
-    out property <color> card_selected: dark ? #383838 : #eef4fb;
-    out property <color> stroke: dark ? #3b3b3b : #e3e3e3;
-    out property <color> stroke_strong: dark ? #4a4a4a : #cfcfcf;
+    out property <color> base: oled ? #000000 : dark ? #202020 : #f3f3f3;
+    out property <color> layer: oled ? #0a0a0a : dark ? #272727 : #f9f9f9;
+    out property <color> card: oled ? #141414 : dark ? #2d2d2d : #ffffff;
+    out property <color> card_hover: oled ? #1b1b1b : dark ? #333333 : #f7f7f7;
+    out property <color> card_selected: oled ? #202020 : dark ? #383838 : #f0f0f0;
+    out property <color> stroke: oled ? #232323 : dark ? #3b3b3b : #e3e3e3;
+    out property <color> stroke_strong: oled ? #333333 : dark ? #4a4a4a : #cfcfcf;
     out property <color> subtle_hover: dark ? #ffffff0f : #0000000a;
     out property <color> subtle_pressed: dark ? #ffffff08 : #00000006;
-    out property <color> canvas: dark ? #1b1b1b : #eceef1;
-    out property <color> canvas_dot: dark ? #ffffff1c : #0000001f;
+    out property <color> canvas: oled ? #050505 : dark ? #1b1b1b : #eceef1;
+    out property <color> canvas_dot: dark ? #ffffff17 : #00000019;
 
     // text
     out property <color> text: dark ? #ffffff : #1b1b1b;
     out property <color> text_secondary: dark ? #cfcfcf : #5d5d5d;
     out property <color> text_tertiary: dark ? #9d9d9d : #8a8a8a;
 
-    // accent (windows default blue)
-    out property <color> accent: dark ? #60cdff : #005fb8;
-    out property <color> accent_soft: dark ? #60cdff26 : #005fb81a;
+    // accent: blue (windows default), purple, green, orange, pink, graphite
+    in-out property <int> accent_index: 0;
+    out property <[string]> accent_names: ["blue", "purple", "green", "orange", "pink", "graphite"];
+    out property <[color]> accent_swatches: dark
+        ? [#60cdff, #c3a6ff, #6ccb8f, #ffb46b, #ff8fc8, #d4d4d4]
+        : [#005fb8, #6b4bd6, #107c41, #b85a00, #bf0077, #3d3d3d];
+    out property <color> accent: accent_swatches[accent_index];
+    out property <color> accent_soft: accent.with-alpha(dark ? 0.16 : 0.1);
     out property <color> on_accent: dark ? #000000 : #ffffff;
 
     // status

@@ -29,12 +29,16 @@ export component app_window inherits Window {
     property <string> current_page: bridge.page;
     changed current_page => { bridge.page_changed(self.current_page); }
 
-    // light / dark / follow windows
+    // follow windows / light / dark / black, plus the accent color
     property <int> theme_choice: bridge.theme_index;
+    property <int> accent_choice: bridge.accent_index;
     init => { root.apply_theme(); }
     changed theme_choice => { root.apply_theme(); }
+    changed accent_choice => { root.apply_theme(); }
     function apply_theme() {
-        Palette.color-scheme = root.theme_choice == 1 ? ColorScheme.light : root.theme_choice == 2 ? ColorScheme.dark : ColorScheme.unknown;
+        Palette.color-scheme = root.theme_choice == 1 ? ColorScheme.light : root.theme_choice >= 2 ? ColorScheme.dark : ColorScheme.unknown;
+        theme.black = root.theme_choice == 3;
+        theme.accent_index = root.accent_choice;
     }
 
 

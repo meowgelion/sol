@@ -72,13 +72,47 @@ export component settings_page inherits ScrollView {
         section_title { text: "appearance"; }
         setting_row {
             title: "app theme";
-            description: "match windows, or pick light or dark";
+            description: "match windows, or pick light, dark grey or true black";
             icon: @image-url("../icons/settings.svg");
             ComboBox {
-                width: 160px;
-                model: ["use system setting", "light", "dark"];
+                width: 180px;
+                model: ["use system setting", "light", "dark", "black"];
                 current-index <=> bridge.theme_index;
                 selected => { bridge.settings_changed(); }
+            }
+        }
+
+        setting_row {
+            title: "accent color";
+            description: "used for buttons, selection and highlights";
+            icon: @image-url("../icons/mark.svg");
+            HorizontalLayout {
+                spacing: 8px;
+                for swatch[i] in theme.accent_swatches: Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 14px;
+                    border-width: i == bridge.accent_index ? 2px : 0px;
+                    border-color: theme.text;
+                    accessible-role: button;
+                    accessible-label: theme.accent_names[i];
+                    accessible-item-selected: i == bridge.accent_index;
+                    Rectangle {
+                        width: i == bridge.accent_index ? 20px : 24px;
+                        height: self.width;
+                        border-radius: self.width / 2;
+                        background: swatch;
+                        drop-shadow-blur: swatch_touch.has-hover ? 6px : 0px;
+                        drop-shadow-color: #00000040;
+                    }
+                    swatch_touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            bridge.accent_index = i;
+                            bridge.settings_changed();
+                        }
+                    }
+                }
             }
         }
 

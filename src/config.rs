@@ -7,14 +7,16 @@ use std::path::PathBuf;
 #[serde(default)]
 pub struct app_config {
     pub last_project: Option<String>,
-    /// "system", "light" or "dark"
+    /// "system", "light", "dark" or "black"
     pub theme: String,
+    /// "blue", "purple", "green", "orange", "pink" or "graphite"
+    pub accent: String,
     pub snap_to_grid: bool,
 }
 
 impl Default for app_config {
     fn default() -> Self {
-        Self { last_project: None, theme: "system".into(), snap_to_grid: true }
+        Self { last_project: None, theme: "system".into(), accent: "blue".into(), snap_to_grid: true }
     }
 }
 
