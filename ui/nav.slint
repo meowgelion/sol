@@ -1,0 +1,137 @@
+// the left navigation pane, modeled on winui's NavigationView (left mode).
+
+import { theme } from "theme.slint";
+
+export struct nav_entry {
+    id: string,
+    label: string,
+    icon: image,
+}
+
+component nav_item inherits Rectangle {
+    in property <nav_entry> entry;
+    in property <bool> selected;
+    in property <bool> compact;
+    callback clicked;
+
+    height: 36px;
+    border-radius: theme.radius_small;
+    background: root.selected ? theme.subtle_hover : touch.pressed ? theme.subtle_pressed : touch.has-hover ? theme.subtle_hover : transparent;
+    accessible-role: tab;
+    accessible-label: entry.label;
+    accessible-item-selected: selected;
+    accessible-action-default => { touch.clicked(); }
+
+    indicator := Rectangle {
+        x: 0;
+        width: 3px;
+        height: root.selected ? 16px : 0px;
+        border-radius: 2px;
+        background: theme.accent;
+        animate height { duration: 160ms; easing: ease-out; }
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        spacing: 14px;
+        Image {
+            source: root.entry.icon;
+            width: 16px;
+            colorize: theme.text;
+            vertical-alignment: center;
+        }
+        if !root.compact: Text {
+            text: root.entry.label;
+            color: theme.text;
+            font-size: theme.body;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component nav_pane inherits Rectangle {
+    in property <[nav_entry]> entries;
+    in property <[nav_entry]> footer_entries;
+    in-out property <string> current;
+    in-out property <bool> compact;
+    in property <string> project_name;
+    in property <bool> dirty;
+
+    width: root.compact ? 52px : 248px;
+    animate width { duration: 180ms; easing: ease-in-out; }
+    clip: true;
+
+    VerticalLayout {
+        padding: 4px;
+        padding-top: 8px;
+        spacing: 2px;
+
+        // hamburger + app title
+        HorizontalLayout {
+            height: 40px;
+            spacing: 10px;
+            menu := Rectangle {
+                width: 44px;
+                border-radius: theme.radius_small;
+                background: menu_touch.has-hover ? theme.subtle_hover : transparent;
+                Image {
+                    source: @image-url("icons/menu.svg");
+                    width: 16px;
+                    colorize: theme.text;
+                }
+                menu_touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.compact = !root.compact; }
+                }
+            }
+            if !root.compact: HorizontalLayout {
+                spacing: 8px;
+                Image {
+                    source: @image-url("icons/logo.svg");
+                    width: 20px;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Text {
+                        text: "sol ui";
+                        font-size: theme.body;
+                        font-weight: 600;
+                        color: theme.text;
+                    }
+                    Text {
+                        text: root.project_name + (root.dirty ? " •" : "");
+                        font-size: 11px;
+                        color: theme.text_secondary;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+        Rectangle { height: 8px; }
+
+        for entry in root.entries: nav_item {
+            entry: entry;
+            compact: root.compact;
+            selected: root.current == entry.id;
+            clicked => { root.current = entry.id; }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        Rectangle {
+            height: 1px;
+            background: theme.stroke;
+        }
+        for entry in root.footer_entries: nav_item {
+            entry: entry;
+            compact: root.compact;
+            selected: root.current == entry.id;
+            clicked => { root.current = entry.id; }
+        }
+    }
+}

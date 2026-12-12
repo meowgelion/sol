@@ -1,0 +1,60 @@
+// root window: navigation pane on the left, the current page on a rounded
+// content layer on the right (like a winui 3 app with NavigationView).
+
+import { theme } from "theme.slint";
+import { nav_pane, nav_entry } from "nav.slint";
+import { empty_state } from "components.slint";
+
+export { theme }
+
+export global bridge {
+    in-out property <string> page: "home";
+    in-out property <bool> nav_compact: false;
+    in property <string> project_name: "untitled";
+    in property <bool> dirty: false;
+}
+
+export component app_window inherits Window {
+    title: "sol ui — " + bridge.project_name + (bridge.dirty ? " •" : "");
+    icon: @image-url("icons/logo.svg");
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    min-width: 900px;
+    min-height: 600px;
+    background: theme.base;
+    default-font-size: theme.body;
+
+    HorizontalLayout {
+        nav_pane {
+            entries: [
+                { id: "home", label: "home", icon: @image-url("icons/home.svg") },
+                { id: "commands", label: "commands", icon: @image-url("icons/commands.svg") },
+                { id: "events", label: "events", icon: @image-url("icons/events.svg") },
+                { id: "graph", label: "node graph", icon: @image-url("icons/graph.svg") },
+                { id: "scripts", label: "scripts", icon: @image-url("icons/scripts.svg") },
+                { id: "run", label: "run bot", icon: @image-url("icons/play.svg") },
+            ];
+            footer_entries: [
+                { id: "settings", label: "settings", icon: @image-url("icons/settings.svg") },
+            ];
+            current <=> bridge.page;
+            compact <=> bridge.nav_compact;
+            project_name: bridge.project_name;
+            dirty: bridge.dirty;
+        }
+
+        // content layer with the rounded top-left corner winui uses
+        Rectangle {
+            background: theme.layer;
+            border-top-left-radius: theme.radius;
+            border-width: 1px;
+            border-color: theme.stroke;
+
+            empty_state {
+                icon: @image-url("icons/logo.svg");
+                title: bridge.page;
+                body: "coming soon";
+            }
+        }
+    }
+}

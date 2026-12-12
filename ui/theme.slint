@@ -1,0 +1,48 @@
+// winui 3 inspired colors and type ramp. follows the fluent palette's
+// light/dark scheme so the whole app switches together.
+
+import { Palette } from "std-widgets.slint";
+
+export global theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    // surfaces (mica base -> layer -> card)
+    out property <color> base: dark ? #202020 : #f3f3f3;
+    out property <color> layer: dark ? #272727 : #f9f9f9;
+    out property <color> card: dark ? #2d2d2d : #ffffff;
+    out property <color> card_hover: dark ? #333333 : #f7f7f7;
+    out property <color> card_selected: dark ? #383838 : #eef4fb;
+    out property <color> stroke: dark ? #3b3b3b : #e3e3e3;
+    out property <color> stroke_strong: dark ? #4a4a4a : #cfcfcf;
+    out property <color> subtle_hover: dark ? #ffffff0f : #0000000a;
+    out property <color> subtle_pressed: dark ? #ffffff08 : #00000006;
+    out property <color> canvas: dark ? #1b1b1b : #eceef1;
+    out property <color> canvas_dot: dark ? #ffffff1c : #0000001f;
+
+    // text
+    out property <color> text: dark ? #ffffff : #1b1b1b;
+    out property <color> text_secondary: dark ? #cfcfcf : #5d5d5d;
+    out property <color> text_tertiary: dark ? #9d9d9d : #8a8a8a;
+
+    // accent (windows default blue)
+    out property <color> accent: dark ? #60cdff : #005fb8;
+    out property <color> accent_soft: dark ? #60cdff26 : #005fb81a;
+    out property <color> on_accent: dark ? #000000 : #ffffff;
+
+    // status
+    out property <color> success: dark ? #6ccb5f : #0f7b0f;
+    out property <color> warning: dark ? #fce100 : #9d5d00;
+    out property <color> danger: dark ? #ff99a4 : #c42b1c;
+
+    // shape
+    out property <length> radius: 8px;
+    out property <length> radius_small: 4px;
+
+    // type ramp (segoe ui variable sizes)
+    out property <length> caption: 12px;
+    out property <length> body: 14px;
+    out property <length> body_strong: 14px;
+    out property <length> subtitle: 20px;
+    out property <length> title: 28px;
+    out property <string> mono: "Cascadia Mono";
+}
