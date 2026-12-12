@@ -4,7 +4,9 @@
 use crate::catalog::{self, field_kind, where_allowed};
 use crate::model::{action, script_role};
 use crate::state::{self, shared};
-use crate::{action_row, app_window, bridge, command_row, event_row, field_row, link_view, node_view, option_row, palette_row, script_row};
+use crate::{
+    action_row, app_window, bridge, command_row, event_row, field_row, link_view, node_view, option_row, palette_row, script_row,
+};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -171,7 +173,8 @@ fn with_list<r>(c: &ctx, f: impl FnOnce(&mut Vec<action>) -> r) -> Option<r> {
 }
 
 pub fn push_actions(c: &ctx) {
-    let rows: Vec<action_row> = with_list(c, |list| list.iter().map(|a| action_row_for(&a.kind, &a.fields)).collect()).unwrap_or_default();
+    let rows: Vec<action_row> =
+        with_list(c, |list| list.iter().map(|a| action_row_for(&a.kind, &a.fields)).collect()).unwrap_or_default();
     c.models.actions.set_vec(rows);
     let selected = c.sel.borrow().action;
     c.ui().global::<bridge>().set_selected_action(selected.map(|i| i as i32).unwrap_or(-1));
@@ -188,8 +191,12 @@ fn select_action(c: &ctx, index: Option<usize>) {
 
 /// called after any change to an action list, so pages can refresh extras (code preview, counts)
 pub type on_change = Rc<dyn Fn(&ctx)>;
+/// the graph page adds nodes instead of actions
+pub type on_add_node = Rc<dyn Fn(&ctx, &str)>;
+/// the graph page edits node fields instead of action fields
+pub type on_node_field = Rc<dyn Fn(&ctx, usize, String)>;
 
-pub fn wire(c: &ctx, after_change: on_change, add_node: Rc<dyn Fn(&ctx, &str)>, node_field_edited: Rc<dyn Fn(&ctx, usize, String)>) {
+pub fn wire(c: &ctx, after_change: on_change, add_node: on_add_node, node_field_edited: on_node_field) {
     let ui = c.ui();
     let bridge = ui.global::<bridge>();
 
@@ -238,9 +245,7 @@ pub fn wire(c: &ctx, after_change: on_change, add_node: Rc<dyn Fn(&ctx, &str)>, 
         let (c, after_change) = (c.clone(), after_change.clone());
         move |i| {
             let i = i as usize;
-            let done = with_list(&c, |list| {
-                list.get(i).cloned().map(|copy| list.insert(i + 1, copy)).is_some()
-            });
+            let done = with_list(&c, |list| list.get(i).cloned().map(|copy| list.insert(i + 1, copy)).is_some());
             if done == Some(true) {
                 select_action(&c, Some(i + 1));
                 c.dirty();

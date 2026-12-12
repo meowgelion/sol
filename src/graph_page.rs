@@ -159,7 +159,8 @@ pub fn add_node(c: &ctx, kind: &str) {
                 (-pan_x + canvas_w / 2.0 - node_width / 2.0 + jitter, -pan_y + canvas_h / 2.0 - 40.0 + jitter)
             }
         };
-        let mut node = graph_node { id, kind: kind.to_string(), x: snap(x), y: snap(y), fields: catalog::new_action(kind).fields };
+        let mut node =
+            graph_node { id, kind: kind.to_string(), x: snap(x), y: snap(y), fields: catalog::new_action(kind).fields };
         if node.kind == "start" {
             node.fields.clear();
         }
@@ -210,14 +211,13 @@ fn tidy(command: &mut command) {
         let mut next: Vec<&graph_link> = graph.links.iter().filter(|link| link.from == id).collect();
         next.sort_by_key(|link| link.port);
         for link in next {
-            if !depth.contains_key(&link.to) {
-                depth.insert(link.to, d + 1);
+            if let std::collections::hash_map::Entry::Vacant(slot) = depth.entry(link.to) {
+                slot.insert(d + 1);
                 queue.push_back(link.to);
             }
         }
     }
     let mut rows: HashMap<usize, f32> = HashMap::new();
-    let max_depth = depth.values().copied().max().unwrap_or(0);
     let mut stray_x = 60.0;
     let lowest = |rows: &HashMap<usize, f32>| rows.values().copied().fold(160.0_f32, f32::max);
     let order: Vec<u32> = {
@@ -240,7 +240,6 @@ fn tidy(command: &mut command) {
                 node.x = stray_x;
                 node.y = y;
                 stray_x += node_width + 40.0;
-                let _ = max_depth;
             }
         }
     }

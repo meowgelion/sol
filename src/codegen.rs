@@ -115,10 +115,8 @@ impl<'a> emitter<'a> {
     /// a numeric field as a typescript expression
     pub fn number(&mut self, value: &str) -> String {
         let trimmed = value.trim();
-        if !trimmed.contains('{') {
-            if let Ok(parsed) = trimmed.parse::<f64>() {
-                return if parsed.fract() == 0.0 && parsed.abs() < 1e15 { format!("{}", parsed as i64) } else { parsed.to_string() };
-            }
+        if let (false, Ok(parsed)) = (trimmed.contains('{'), trimmed.parse::<f64>()) {
+            return if parsed.fract() == 0.0 && parsed.abs() < 1e15 { format!("{}", parsed as i64) } else { parsed.to_string() };
         }
         format!("Number({})", self.text(trimmed))
     }
@@ -145,7 +143,8 @@ impl<'a> emitter<'a> {
             body.match_indices(name).any(|(at, _)| {
                 let before = body[..at].chars().last();
                 let after = body[at + name.len()..].chars().next();
-                !before.is_some_and(|c| c.is_alphanumeric() || c == '_') && !after.is_some_and(|c| c.is_alphanumeric() || c == '_')
+                !before.is_some_and(|c| c.is_alphanumeric() || c == '_')
+                    && !after.is_some_and(|c| c.is_alphanumeric() || c == '_')
             })
         };
         let (uses_vars, uses_args, uses_s) = (uses("vars"), uses("args"), uses("s"));
@@ -190,7 +189,10 @@ impl<'a> emitter<'a> {
         sol.extend(extra_sol.iter().copied());
         let mut out = String::from(header);
         if !sol.is_empty() {
-            out.push_str(&format!("import {{ {} }} from \"{up}/sol/index.js\";\n", sol.into_iter().collect::<Vec<_>>().join(", ")));
+            out.push_str(&format!(
+                "import {{ {} }} from \"{up}/sol/index.js\";\n",
+                sol.into_iter().collect::<Vec<_>>().join(", ")
+            ));
         }
         let mut runtime: Vec<&str> = self.runtime_imports.iter().copied().filter(|name| !name.starts_with("type ")).collect();
         runtime.extend(self.runtime_imports.iter().copied().filter(|name| name.starts_with("type ")));
@@ -256,7 +258,11 @@ pub fn emit_action(e: &mut emitter, action: &action) {
             if !get("image").trim().is_empty() {
                 parts.push(format!("image: {}", e.text(&get("image"))));
             }
-            e.line(format!("await s.reply({{ embeds: [embed({{ {} }})], ephemeral: {} }});", parts.join(", "), flag("ephemeral")));
+            e.line(format!(
+                "await s.reply({{ embeds: [embed({{ {} }})], ephemeral: {} }});",
+                parts.join(", "),
+                flag("ephemeral")
+            ));
         }
         "send_message" => {
             let f = e.runtime("send_to_channel");
@@ -509,7 +515,9 @@ pub fn script_source(source: &str, at: location) -> String {
         .replace("from 'sol'", &format!("from '{up}/sol/index.js'"))
         .replace("from \"sol/runtime\"", &format!("from \"{up}/sol_ui/runtime.js\""))
         .replace("from 'sol/runtime'", &format!("from '{up}/sol_ui/runtime.js'"));
-    format!("// imported into sol ui — edit it there, this copy is overwritten on export\n/* eslint-disable */\n// @ts-nocheck\n{source}")
+    format!(
+        "// imported into sol ui — edit it there, this copy is overwritten on export\n/* eslint-disable */\n// @ts-nocheck\n{source}"
+    )
 }
 
 pub fn intents_for(project: &project) -> Vec<&'static str> {

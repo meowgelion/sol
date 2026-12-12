@@ -83,7 +83,9 @@ fn folder(c: &ctx) -> Option<PathBuf> {
 
 fn token_saved(folder: &Path) -> bool {
     std::fs::read_to_string(folder.join(".env"))
-        .map(|env| env.lines().any(|line| line.trim().strip_prefix("discord_token=").is_some_and(|value| !value.trim().is_empty())))
+        .map(|env| {
+            env.lines().any(|line| line.trim().strip_prefix("discord_token=").is_some_and(|value| !value.trim().is_empty()))
+        })
         .unwrap_or(false)
 }
 
@@ -157,6 +159,7 @@ fn do_export(c: &ctx, run: &Rc<RefCell<run_state>>) -> bool {
 }
 
 /// run a program in the sol folder; `then` runs on the ui thread if it exits with 0
+#[allow(clippy::too_many_arguments)]
 fn run_tool(
     c: &ctx,
     run: &Rc<RefCell<run_state>>,
@@ -165,7 +168,7 @@ fn run_tool(
     cwd: &Path,
     label: &str,
     is_bot: bool,
-    then: Option<Box<dyn FnOnce() + 'static>>,
+    then: Option<continuation>,
 ) {
     let ui = c.ui();
     log(&ui, &format!("› {} {}", program, args.join(" ")), tone::app);
@@ -193,10 +196,10 @@ fn run_tool(
                     None => format!("› {program_name} stopped"),
                 };
                 log(&ui, &message, if ok { tone::good } else { tone::warn });
-                if let Some(then) = take_continuation(then_id) {
-                    if ok {
-                        then();
-                    }
+                // always take it so it doesn't linger, but only run it on success
+                let then = take_continuation(then_id);
+                if let (true, Some(then)) = (ok, then) {
+                    then();
                 }
                 ui.global::<bridge>().invoke_page_changed("run".into());
             });
@@ -212,12 +215,14 @@ fn run_tool(
     }
 }
 
+type continuation = Box<dyn FnOnce()>;
+
 thread_local! {
-    static continuations: RefCell<Vec<(u64, Box<dyn FnOnce()>)>> = RefCell::new(Vec::new());
+    static continuations: RefCell<Vec<(u64, continuation)>> = RefCell::new(Vec::new());
     static next_continuation: RefCell<u64> = const { RefCell::new(0) };
 }
 
-fn stash(then: Option<Box<dyn FnOnce()>>) -> u64 {
+fn stash(then: Option<continuation>) -> u64 {
     let id = next_continuation.with(|next| {
         let mut next = next.borrow_mut();
         *next += 1;
@@ -229,7 +234,7 @@ fn stash(then: Option<Box<dyn FnOnce()>>) -> u64 {
     id
 }
 
-fn take_continuation(id: u64) -> Option<Box<dyn FnOnce()>> {
+fn take_continuation(id: u64) -> Option<continuation> {
     continuations.with(|list| {
         let mut list = list.borrow_mut();
         let at = list.iter().position(|(other, _)| *other == id)?;
@@ -237,7 +242,7 @@ fn take_continuation(id: u64) -> Option<Box<dyn FnOnce()>> {
     })
 }
 
-fn install_then(c: &ctx, run: &Rc<RefCell<run_state>>, then: Option<Box<dyn FnOnce() + 'static>>) {
+fn install_then(c: &ctx, run: &Rc<RefCell<run_state>>, then: Option<continuation>) {
     let Some(path) = folder(c) else { return };
     run_tool(c, run, "npm", &["install"], &path, "installing", false, then);
 }

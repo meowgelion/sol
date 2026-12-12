@@ -17,11 +17,8 @@ fn option(name: &str, kind: &str, description: &str, required: bool) -> command_
 }
 
 pub fn example_project() -> project {
-    let mut project = project {
-        name: "example bot".into(),
-        description: "a tour of what sol ui can do".into(),
-        ..Default::default()
-    };
+    let mut project =
+        project { name: "example bot".into(), description: "a tour of what sol ui can do".into(), ..Default::default() };
 
     project.commands.push(command {
         name: "hello".into(),
@@ -57,7 +54,11 @@ pub fn example_project() -> project {
             with("store_add", &[("scope", "user"), ("key", "coins"), ("amount", "{var.amount}"), ("variable", "total")]),
             with(
                 "reply_embed",
-                &[("title", "daily reward"), ("description", "+{var.amount} coins. you now have **{var.total}**."), ("color", "success")],
+                &[
+                    ("title", "daily reward"),
+                    ("description", "+{var.amount} coins. you now have **{var.total}**."),
+                    ("color", "success"),
+                ],
             ),
         ],
         ..Default::default()
@@ -70,7 +71,10 @@ pub fn example_project() -> project {
         ephemeral: true,
         options: vec![option("member", "user", "who to warn", true), option("reason", "string", "why", false)],
         actions: vec![
-            with("store_add", &[("scope", "server"), ("key", "warnings_{option.member.id}"), ("amount", "1"), ("variable", "count")]),
+            with(
+                "store_add",
+                &[("scope", "server"), ("key", "warnings_{option.member.id}"), ("amount", "1"), ("variable", "count")],
+            ),
             with("dm_user", &[("content", "you warned {option.member} ({var.count} warnings): {option.reason}")]),
             with("stop_if", &[("left", "{var.count}"), ("operator", "less than"), ("right", "3"), ("message", "warning saved.")]),
             with("timeout_member", &[("target", "member"), ("duration", "1h"), ("reason", "3 warnings")]),
@@ -94,11 +98,21 @@ pub fn example_project() -> project {
     {
         let graph = &mut vibe.graph;
         let branch = graph.nodes.iter().find(|node| node.kind == "branch").map(|node| (node.id, node.x, node.y)).unwrap();
-        for (port, (content, dy)) in [("✅ vibe check passed ({var.vibe}/100)", -40.0), ("❌ vibe check failed ({var.vibe}/100)", 100.0)].into_iter().enumerate() {
+        for (port, (content, dy)) in
+            [("✅ vibe check passed ({var.vibe}/100)", -40.0), ("❌ vibe check failed ({var.vibe}/100)", 100.0)]
+                .into_iter()
+                .enumerate()
+        {
             let id = crate::graph::next_id(graph);
             let mut fields = new_action("reply").fields;
             fields.insert("content".into(), content.into());
-            graph.nodes.push(crate::model::graph_node { id, kind: "reply".into(), x: branch.1 + 300.0, y: branch.2 + dy, fields });
+            graph.nodes.push(crate::model::graph_node {
+                id,
+                kind: "reply".into(),
+                x: branch.1 + 300.0,
+                y: branch.2 + dy,
+                fields,
+            });
             graph.links.push(crate::model::graph_link { from: branch.0, port: port as u32, to: id });
         }
     }

@@ -105,9 +105,5 @@ pub fn save(ui: &app_window, st: &shared, pick_new_path: bool) {
 }
 
 pub fn show_error(message: &str) {
-    rfd::MessageDialog::new()
-        .set_title("sol ui")
-        .set_description(message)
-        .set_level(rfd::MessageLevel::Error)
-        .show();
+    rfd::MessageDialog::new().set_title("sol ui").set_description(message).set_level(rfd::MessageLevel::Error).show();
 }

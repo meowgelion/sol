@@ -56,7 +56,9 @@ fn patch_intents(folder: &Path) -> Result<Option<String>, String> {
         return Ok(None);
     }
     let Some(start) = source.find("intents: [") else {
-        return Err("couldn't find `intents: [...]` in src/index.ts — add sol_ui_intents from ./sol_ui/intents.js yourself".into());
+        return Err(
+            "couldn't find `intents: [...]` in src/index.ts — add sol_ui_intents from ./sol_ui/intents.js yourself".into()
+        );
     };
     let Some(end) = source[start..].find(']').map(|i| start + i + 1) else {
         return Err("src/index.ts has an unfinished intents list".into());
@@ -77,9 +79,7 @@ fn patch_intents(folder: &Path) -> Result<Option<String>, String> {
 /// set keys in .env, keeping everything else
 pub fn write_env(folder: &Path, values: &[(&str, &str)]) -> Result<(), String> {
     let path = folder.join(".env");
-    let existing = fs::read_to_string(&path)
-        .or_else(|_| fs::read_to_string(folder.join(".env.example")))
-        .unwrap_or_default();
+    let existing = fs::read_to_string(&path).or_else(|_| fs::read_to_string(folder.join(".env.example"))).unwrap_or_default();
     let mut lines: Vec<String> = existing.lines().map(str::to_string).collect();
     for (key, value) in values {
         let entry = format!("{key}={value}");

@@ -88,10 +88,10 @@ fn main() -> Result<(), slint::PlatformError> {
         .find(|arg| arg.ends_with(&format!(".{}", model::file_extension)))
         .cloned()
         .or_else(|| st.borrow().config.last_project.clone());
-    if let Some(path) = to_open {
-        if let Err(error) = state::open(&st, PathBuf::from(&path)) {
-            eprintln!("{error}");
-        }
+    if let Some(path) = to_open
+        && let Err(error) = state::open(&st, PathBuf::from(&path))
+    {
+        eprintln!("{error}");
     }
 
     let ui = app_window::new()?;

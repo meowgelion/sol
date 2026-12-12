@@ -179,10 +179,6 @@ impl script_role {
             script_role::command => "command",
         }
     }
-
-    pub fn from_label(label: &str) -> Self {
-        if label == "command" { script_role::command } else { script_role::module }
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -276,7 +272,8 @@ mod tests {
 
     #[test]
     fn old_files_get_defaults() {
-        let project: project = serde_json::from_str(r#"{ "name": "x", "commands": [{ "name": "a", "description": "b" }] }"#).unwrap();
+        let project: project =
+            serde_json::from_str(r#"{ "name": "x", "commands": [{ "name": "a", "description": "b" }] }"#).unwrap();
         assert_eq!(project.commands[0].mode, command_mode::actions);
         assert_eq!(project.format, format_version);
     }

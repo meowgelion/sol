@@ -25,7 +25,13 @@ pub struct field_spec {
     pub hint: &'static str,
 }
 
-const fn field(key: &'static str, label: &'static str, kind: field_kind, default: &'static str, hint: &'static str) -> field_spec {
+const fn field(
+    key: &'static str,
+    label: &'static str,
+    kind: field_kind,
+    default: &'static str,
+    hint: &'static str,
+) -> field_spec {
     field_spec { key, label, kind, default, hint }
 }
 
@@ -389,13 +395,19 @@ pub fn summary(kind: &str, fields: &std::collections::BTreeMap<String, String>) 
         "store_get" => format!("{} = {}[{}]", get("variable"), get("scope"), get("key")),
         "store_add" => format!("{}[{}] += {}", get("scope"), get("key"), get("amount")),
         "run_script" => format!("{}.{}()", or(get("script"), "?"), or(get("function"), "run")),
-        "run_js" => get("code").lines().find(|line| !line.trim().is_empty() && !line.trim().starts_with("//")).unwrap_or("").to_string(),
+        "run_js" => {
+            get("code").lines().find(|line| !line.trim().is_empty() && !line.trim().starts_with("//")).unwrap_or("").to_string()
+        }
         "log" | "comment" => get("text").to_string(),
         "defer" => String::from("bot is thinking..."),
         _ => String::new(),
     };
     let single_line = text.replace('\n', " ");
-    if single_line.chars().count() > 60 { format!("{}…", single_line.chars().take(59).collect::<String>()) } else { single_line }
+    if single_line.chars().count() > 60 {
+        format!("{}…", single_line.chars().take(59).collect::<String>())
+    } else {
+        single_line
+    }
 }
 
 fn or<'a>(value: &'a str, fallback: &'a str) -> &'a str {
