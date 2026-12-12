@@ -1,0 +1,104 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # this repo uses sha-256 object ids, which actions/checkout can't fetch yet,
+      # so check out with plain git (works for sha-1 repos too)
+      - name: checkout
+        env:
+          token: ${{ github.token }}
+        run: |
+          format=sha1
+          if [ "${#GITHUB_SHA}" -eq 64 ]; then format=sha256; fi
+          git init -q --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          auth=$(printf 'x-access-token:%s' "$token" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --oneline
+
+      - name: linux packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfontconfig1-dev libxkbcommon-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: format
+        if: runner.os == 'Linux'
+        run: cargo fmt --check
+
+      - name: clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: test
+        run: cargo test
+
+      - name: build release
+        run: cargo build --release
+
+      - name: upload windows build
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sol_ui-windows
+          path: target/release/sol_ui.exe
+
+  # export the example project into a real sol bot and run sol's own checks on it
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        env:
+          token: ${{ github.token }}
+        run: |
+          format=sha1
+          if [ "${#GITHUB_SHA}" -eq 64 ]; then format=sha256; fi
+          git init -q --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          auth=$(printf 'x-access-token:%s' "$token" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+
+      - name: linux packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfontconfig1-dev libxkbcommon-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: get sol
+        run: git clone -q --depth 1 https://github.com/meowgelion/sol "$RUNNER_TEMP/sol"
+
+      - name: export the example project
+        run: cargo run -q -- --export --example "$RUNNER_TEMP/sol"
+
+      - name: check the exported bot
+        working-directory: ${{ runner.temp }}/sol
+        run: |
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm run validate
+          npm run build
