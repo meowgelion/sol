@@ -4,7 +4,6 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 description = "a visual bot maker for the sol discord framework, built with slint"
-license = "GPL-3.0-only"
 publish = false
 
 [[bin]]
