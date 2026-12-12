@@ -1,0 +1,308 @@
+import { ScrollView, LineEdit, TextEdit, Switch, ComboBox, CheckBox, ListView, Button } from "std-widgets.slint";
+import { theme } from "../theme.slint";
+import { bridge } from "../bridge.slint";
+import { card, caption, section_title, icon_button, bar_button, empty_state, list_row, selector_bar, labeled, badge } from "../components.slint";
+import { actions_editor } from "../actions_editor.slint";
+
+component option_editor inherits Rectangle {
+    in property <int> index;
+    in property <string> name;
+    in property <string> kind;
+    in property <string> description;
+    in property <bool> required;
+
+    height: 44px;
+    HorizontalLayout {
+        spacing: 8px;
+        LineEdit {
+            text: root.name;
+            placeholder-text: "name";
+            width: 140px;
+            edited(value) => { bridge.option_edited(root.index, "name", value); }
+        }
+        ComboBox {
+            model: ["string", "integer", "number", "boolean", "user", "channel", "role", "attachment"];
+            current-value: root.kind;
+            width: 130px;
+            selected(value) => { bridge.option_edited(root.index, "kind", value); }
+        }
+        LineEdit {
+            text: root.description;
+            placeholder-text: "description shown in discord";
+            horizontal-stretch: 1;
+            edited(value) => { bridge.option_edited(root.index, "description", value); }
+        }
+        CheckBox {
+            text: "required";
+            checked: root.required;
+            toggled => { bridge.option_required_toggled(root.index, self.checked); }
+        }
+        icon_button {
+            icon: @image-url("../icons/trash.svg");
+            tooltip: "remove option";
+            danger: true;
+            y: (parent.height - self.height) / 2;
+            clicked => { bridge.delete_option(root.index); }
+        }
+    }
+}
+
+component command_details inherits VerticalLayout {
+    spacing: 16px;
+
+    card {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            section_title { text: "command"; }
+            HorizontalLayout {
+                spacing: 12px;
+                labeled {
+                    text: "name";
+                    error: bridge.cmd_name_error;
+                    horizontal-stretch: 1;
+                    LineEdit {
+                        text: bridge.cmd_name;
+                        placeholder-text: "coin_flip";
+                        edited(value) => { bridge.command_text_edited("name", value); }
+                    }
+                }
+                labeled {
+                    text: "category (for /help)";
+                    horizontal-stretch: 1;
+                    LineEdit {
+                        text: bridge.cmd_category;
+                        placeholder-text: "fun";
+                        edited(value) => { bridge.command_text_edited("category", value); }
+                    }
+                }
+            }
+            labeled {
+                text: "description";
+                LineEdit {
+                    text: bridge.cmd_description;
+                    placeholder-text: "what discord shows under the command";
+                    edited(value) => { bridge.command_text_edited("description", value); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                labeled {
+                    text: "cooldown per user";
+                    horizontal-stretch: 1;
+                    LineEdit {
+                        text: bridge.cmd_cooldown;
+                        placeholder-text: "none, or 5s / 1m / 1h";
+                        edited(value) => { bridge.command_text_edited("cooldown", value); }
+                    }
+                }
+                labeled {
+                    text: "built with";
+                    horizontal-stretch: 1;
+                    ComboBox {
+                        model: ["actions", "node graph", "script"];
+                        current-value: bridge.cmd_mode;
+                        selected(value) => { bridge.command_mode_changed(value); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: end;
+                    horizontal-stretch: 1;
+                    Switch {
+                        text: "private replies";
+                        checked: bridge.cmd_ephemeral;
+                        toggled => { bridge.command_ephemeral_toggled(self.checked); }
+                    }
+                }
+            }
+        }
+    }
+
+    card {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+            HorizontalLayout {
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    section_title { text: "options"; }
+                    caption { text: "inputs people fill in. read them in actions as {option.name}."; }
+                }
+                bar_button {
+                    icon: @image-url("../icons/plus.svg");
+                    text: "add option";
+                    clicked => { bridge.add_option(); }
+                }
+            }
+            for o[i] in bridge.options: option_editor {
+                index: i;
+                name: o.name;
+                kind: o.kind;
+                description: o.description;
+                required: o.required;
+            }
+        }
+    }
+
+    if bridge.cmd_mode == "actions": actions_editor { }
+
+    if bridge.cmd_mode == "node graph": card {
+        HorizontalLayout {
+            padding: 20px;
+            spacing: 16px;
+            Image {
+                source: @image-url("../icons/graph.svg");
+                width: 32px;
+                colorize: theme.accent;
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                section_title { text: "this command runs a node graph"; }
+                caption { text: bridge.cmd_node_count + " nodes. wire actions together, branch with if / else, and follow the flow from start."; }
+            }
+            VerticalLayout {
+                alignment: center;
+                bar_button {
+                    icon: @image-url("../icons/graph.svg");
+                    text: "open node graph";
+                    accent: true;
+                    clicked => { bridge.open_graph(); }
+                }
+            }
+        }
+    }
+
+    if bridge.cmd_mode == "script": card {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+            section_title { text: "run a script"; }
+            caption { text: "the command calls run(s, args, vars) from one of your module scripts. import or write them on the scripts page."; }
+            if bridge.script_names.length == 0: caption {
+                text: "you don't have any module scripts yet.";
+                color: theme.warning;
+            }
+            if bridge.script_names.length > 0: ComboBox {
+                model: bridge.script_names;
+                current-value: bridge.cmd_script;
+                selected(value) => { bridge.command_text_edited("script", value); }
+            }
+        }
+    }
+}
+
+export component commands_page inherits HorizontalLayout {
+    // master list
+    Rectangle {
+        width: 280px;
+        VerticalLayout {
+            padding: 16px;
+            padding-top: 28px;
+            spacing: 8px;
+            HorizontalLayout {
+                padding-left: 8px;
+                Text {
+                    text: "commands";
+                    font-size: theme.subtitle;
+                    font-weight: 600;
+                    color: theme.text;
+                    horizontal-stretch: 1;
+                }
+                icon_button {
+                    icon: @image-url("../icons/plus.svg");
+                    tooltip: "new command";
+                    clicked => { bridge.add_command(); }
+                }
+            }
+            ListView {
+                for c[i] in bridge.commands: list_row {
+                    title: "/" + c.name;
+                    subtitle: c.description;
+                    tag: c.valid ? (c.mode == "actions" ? "" : c.mode) : "fix me";
+                    tag_tint: c.valid ? theme.accent : theme.danger;
+                    selected: i == bridge.selected_command;
+                    clicked => { bridge.select_command(i); }
+                }
+            }
+        }
+    }
+    Rectangle {
+        width: 1px;
+        background: theme.stroke;
+    }
+
+    // details
+    if bridge.selected_command < 0: empty_state {
+        icon: @image-url("../icons/commands.svg");
+        title: "no command selected";
+        body: "slash commands are what people type, like /roll or /help.";
+        HorizontalLayout {
+            alignment: center;
+            bar_button {
+                icon: @image-url("../icons/plus.svg");
+                text: "new command";
+                accent: true;
+                clicked => { bridge.add_command(); }
+            }
+        }
+    }
+    if bridge.selected_command >= 0: VerticalLayout {
+        horizontal-stretch: 1;
+        padding-top: 28px;
+        spacing: 8px;
+        HorizontalLayout {
+            padding-left: 28px;
+            padding-right: 24px;
+            spacing: 4px;
+            Text {
+                text: "/" + bridge.cmd_name;
+                font-size: theme.title;
+                font-weight: 600;
+                color: theme.text;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            icon_button {
+                icon: @image-url("../icons/file_new.svg");
+                tooltip: "duplicate command";
+                clicked => { bridge.duplicate_command(); }
+            }
+            icon_button {
+                icon: @image-url("../icons/trash.svg");
+                tooltip: "delete command";
+                danger: true;
+                clicked => { bridge.delete_command(); }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 22px;
+            selector_bar {
+                items: ["edit", "code"];
+                current <=> bridge.command_tab;
+            }
+        }
+        if bridge.command_tab == "edit": ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 28px;
+                padding-top: 12px;
+                command_details { }
+            }
+        }
+        if bridge.command_tab == "code": VerticalLayout {
+            vertical-stretch: 1;
+            padding: 28px;
+            padding-top: 12px;
+            spacing: 8px;
+            caption { text: "the typescript this command exports to. it's regenerated on every export, so edit the command instead."; }
+            TextEdit {
+                text: bridge.code_preview;
+                read-only: true;
+                wrap: no-wrap;
+                font-size: 13px;
+                vertical-stretch: 1;
+            }
+        }
+    }
+}

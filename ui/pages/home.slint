@@ -139,6 +139,11 @@ export component home_page inherits ScrollView {
                         clicked => { bridge.open_project(); }
                     }
                     bar_button {
+                        icon: @image-url("../icons/graph.svg");
+                        text: "open example";
+                        clicked => { bridge.open_example(); }
+                    }
+                    bar_button {
                         icon: @image-url("../icons/save.svg");
                         text: "save";
                         clicked => { bridge.save_project(); }

@@ -244,3 +244,56 @@ export component list_row inherits Rectangle {
         clicked => { root.clicked(); }
     }
 }
+
+// winui's SelectorBar: text tabs with an accent underline
+export component selector_bar inherits HorizontalLayout {
+    in property <[string]> items;
+    in-out property <string> current;
+    spacing: 4px;
+    alignment: start;
+    for item in root.items: Rectangle {
+        height: 36px;
+        width: item_text.preferred-width + 24px;
+        border-radius: theme.radius_small;
+        background: item_touch.has-hover ? theme.subtle_hover : transparent;
+        accessible-role: tab;
+        accessible-label: item;
+        accessible-item-selected: item == root.current;
+        item_text := Text {
+            text: item;
+            color: item == root.current ? theme.text : theme.text_secondary;
+            font-weight: item == root.current ? 600 : 400;
+        }
+        Rectangle {
+            y: parent.height - 3px;
+            height: 3px;
+            width: item == root.current ? 16px : 0px;
+            border-radius: 2px;
+            background: theme.accent;
+            animate width { duration: 150ms; easing: ease-out; }
+        }
+        item_touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.current = item; }
+        }
+    }
+}
+
+// label + control pair used in settings grids
+export component labeled inherits VerticalLayout {
+    in property <string> text;
+    in property <string> error;
+    spacing: 4px;
+    Text {
+        text: root.text;
+        color: theme.text;
+        font-size: theme.caption;
+    }
+    @children
+    if root.error != "": Text {
+        text: root.error;
+        color: theme.danger;
+        font-size: theme.caption;
+        wrap: word-wrap;
+    }
+}

@@ -1,0 +1,295 @@
+// the action list + properties panel used by commands and events, and the
+// field editor + palette also used by the node graph.
+
+import { LineEdit, TextEdit, Switch, ComboBox, ListView } from "std-widgets.slint";
+import { theme } from "theme.slint";
+import { bridge, palette_row } from "bridge.slint";
+import { card, caption, section_title, icon_button, bar_button } from "components.slint";
+
+// edits bridge.fields. used for actions and for graph nodes.
+export component fields_editor inherits VerticalLayout {
+    spacing: 14px;
+
+    if bridge.fields_title != "": VerticalLayout {
+        spacing: 2px;
+        section_title { text: bridge.fields_title; }
+        caption { text: bridge.fields_description; }
+    }
+
+    for f[i] in bridge.fields: VerticalLayout {
+        spacing: 4px;
+        if f.kind != "toggle": caption {
+            text: f.label;
+            color: theme.text;
+        }
+        if f.kind == "text": LineEdit {
+            text: f.value;
+            edited(value) => { bridge.field_edited(i, value); }
+        }
+        if f.kind == "multiline": TextEdit {
+            text: f.value;
+            height: 84px;
+            wrap: word-wrap;
+            edited(value) => { bridge.field_edited(i, value); }
+        }
+        if f.kind == "code": TextEdit {
+            text: f.value;
+            height: 180px;
+            font-size: 13px;
+            wrap: no-wrap;
+            edited(value) => { bridge.field_edited(i, value); }
+        }
+        if f.kind == "toggle": Switch {
+            text: f.label;
+            checked: f.value == "true";
+            toggled => { bridge.field_edited(i, self.checked ? "true" : "false"); }
+        }
+        if f.kind == "choice" || f.kind == "script": ComboBox {
+            model: f.choices;
+            current-value: f.value;
+            selected(value) => { bridge.field_edited(i, value); }
+        }
+        if f.hint != "": caption {
+            text: f.hint;
+            color: theme.text_tertiary;
+        }
+    }
+}
+
+// searchable list of actions to add
+export component action_palette inherits PopupWindow {
+    callback picked(string);
+    width: 340px;
+    height: 440px;
+    close-policy: close-on-click-outside;
+
+    Rectangle {
+        background: theme.dark ? #2c2c2c : #fcfcfc;
+        border-radius: theme.radius;
+        border-width: 1px;
+        border-color: theme.stroke_strong;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #00000050;
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            search := LineEdit {
+                placeholder-text: "search actions";
+                edited(text) => { bridge.palette_search(text); }
+                init => { self.focus(); }
+            }
+            ListView {
+                for item in bridge.palette: Rectangle {
+                    height: item.header ? 30px : 48px;
+                    border-radius: theme.radius_small;
+                    background: !item.header && row_touch.has-hover ? theme.subtle_hover : transparent;
+
+                    if item.header: Text {
+                        x: 8px;
+                        text: item.label;
+                        font-size: theme.caption;
+                        font-weight: 600;
+                        color: theme.text_secondary;
+                        vertical-alignment: bottom;
+                        height: parent.height - 4px;
+                    }
+                    if !item.header: HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 10px;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 4px;
+                            background: item.tint;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: item.label;
+                                color: theme.text;
+                            }
+                            Text {
+                                text: item.description;
+                                color: theme.text_secondary;
+                                font-size: theme.caption;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                    row_touch := TouchArea {
+                        enabled: !item.header;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.picked(item.kind);
+                            root.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component action_card inherits Rectangle {
+    in property <int> index;
+    in property <string> label;
+    in property <string> summary;
+    in property <color> tint;
+    in property <bool> selected;
+    in property <bool> is_first;
+    in property <bool> is_last;
+    callback clicked;
+    callback move(int);
+    callback remove();
+    callback duplicate();
+
+    height: 56px;
+    border-radius: theme.radius;
+    background: root.selected ? theme.card_selected : touch.has-hover ? theme.card_hover : theme.card;
+    border-width: 1px;
+    border-color: root.selected ? theme.accent : theme.stroke;
+    accessible-role: list-item;
+    accessible-label: label;
+    accessible-item-selected: selected;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Rectangle {
+        x: 0;
+        width: 4px;
+        height: parent.height - 16px;
+        border-radius: 2px;
+        background: root.tint;
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 8px;
+        spacing: 10px;
+        Text {
+            text: root.index + 1;
+            color: theme.text_tertiary;
+            font-size: theme.caption;
+            vertical-alignment: center;
+            width: 18px;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                text: root.label;
+                color: theme.text;
+                font-weight: 600;
+            }
+            Text {
+                text: root.summary;
+                color: theme.text_secondary;
+                font-size: theme.caption;
+                overflow: elide;
+            }
+        }
+        if touch.has-hover || root.selected: HorizontalLayout {
+            spacing: 0px;
+            alignment: center;
+            icon_button {
+                icon: @image-url("icons/up.svg");
+                tooltip: "move up";
+                enabled: !root.is_first;
+                clicked => { root.move(-1); }
+            }
+            icon_button {
+                icon: @image-url("icons/down.svg");
+                tooltip: "move down";
+                enabled: !root.is_last;
+                clicked => { root.move(1); }
+            }
+            icon_button {
+                icon: @image-url("icons/file_new.svg");
+                tooltip: "duplicate";
+                clicked => { root.duplicate(); }
+            }
+            icon_button {
+                icon: @image-url("icons/trash.svg");
+                tooltip: "delete";
+                danger: true;
+                clicked => { root.remove(); }
+            }
+        }
+    }
+}
+
+export component actions_editor inherits HorizontalLayout {
+    in property <string> empty_text: "no actions yet. add one to get started.";
+    spacing: 16px;
+
+    VerticalLayout {
+        horizontal-stretch: 3;
+        min-width: 320px;
+        spacing: 8px;
+        alignment: start;
+
+        HorizontalLayout {
+            section_title {
+                text: "actions";
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            add_button := bar_button {
+                icon: @image-url("icons/plus.svg");
+                text: "add action";
+                accent: true;
+                clicked => {
+                    bridge.palette_search("");
+                    palette.show();
+                }
+            }
+        }
+        palette := action_palette {
+            x: add_button.x + add_button.width - self.width;
+            y: add_button.y + add_button.height + 4px;
+            picked(kind) => { bridge.add_action(kind); }
+        }
+
+        if bridge.actions.length == 0: card {
+            height: 88px;
+            border-color: theme.stroke_strong;
+            caption {
+                text: root.empty_text;
+                horizontal-alignment: center;
+            }
+        }
+        for a[i] in bridge.actions: action_card {
+            index: i;
+            label: a.label;
+            summary: a.summary;
+            tint: a.tint;
+            selected: i == bridge.selected_action;
+            is_first: i == 0;
+            is_last: i == bridge.actions.length - 1;
+            clicked => { bridge.select_action(i); }
+            move(delta) => { bridge.move_action(i, delta); }
+            remove => { bridge.delete_action(i); }
+            duplicate => { bridge.duplicate_action(i); }
+        }
+    }
+
+    card {
+        horizontal-stretch: 2;
+        min-width: 280px;
+        VerticalLayout {
+            padding: 16px;
+            alignment: start;
+            if bridge.selected_action < 0: caption {
+                text: "select an action to edit it";
+                horizontal-alignment: center;
+            }
+            if bridge.selected_action >= 0: fields_editor { }
+        }
+    }
+}

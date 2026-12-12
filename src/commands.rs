@@ -1,0 +1,344 @@
+// commands page: the list of slash commands and the editor for one.
+
+use crate::catalog;
+use crate::editor::{self, ctx};
+use crate::model::{self, command, command_mode, command_option, project};
+use crate::{bridge, command_row, option_row};
+use slint::{ComponentHandle, Model};
+use std::rc::Rc;
+
+/// everything discord (or sol) would reject about a command
+pub fn command_problems(project: &project, index: usize) -> Vec<String> {
+    let mut problems = Vec::new();
+    let Some(command) = project.commands.get(index) else { return problems };
+    if !model::is_valid_name(&command.name) {
+        problems.push("name must be lowercase letters, numbers and underscores (max 32)".into());
+    }
+    if project.commands.iter().enumerate().any(|(i, other)| i != index && other.name == command.name) {
+        problems.push("another command already has this name".into());
+    }
+    if command.description.trim().is_empty() {
+        problems.push("needs a description".into());
+    } else if command.description.chars().count() > 100 {
+        problems.push("description is longer than 100 characters".into());
+    }
+    let mut seen = Vec::new();
+    for option in &command.options {
+        if !model::is_valid_name(&option.name) {
+            problems.push(format!("option \"{}\" needs a lowercase snake_case name", option.name));
+        }
+        if seen.contains(&option.name.as_str()) {
+            problems.push(format!("option \"{}\" is listed twice", option.name));
+        }
+        seen.push(option.name.as_str());
+        if option.description.trim().is_empty() {
+            problems.push(format!("option \"{}\" needs a description", option.name));
+        }
+    }
+    if command.mode == command_mode::script && command.script.is_empty() {
+        problems.push("pick a script for this command to run".into());
+    }
+    problems
+}
+
+fn row(project: &project, index: usize) -> command_row {
+    let command = &project.commands[index];
+    command_row {
+        name: command.name.as_str().into(),
+        description: command.description.as_str().into(),
+        mode: command.mode.label().into(),
+        valid: command_problems(project, index).is_empty(),
+    }
+}
+
+pub fn push_list(c: &ctx) {
+    let rows: Vec<_> = {
+        let st = c.st.borrow();
+        (0..st.project.commands.len()).map(|i| row(&st.project, i)).collect()
+    };
+    c.models.commands.set_vec(rows);
+    let selected = c.sel.borrow().command;
+    c.ui().global::<bridge>().set_selected_command(selected.map(|i| i as i32).unwrap_or(-1));
+}
+
+/// refresh every list row's valid flag (names can clash across commands)
+fn refresh_rows(c: &ctx) {
+    let rows: Vec<_> = {
+        let st = c.st.borrow();
+        (0..st.project.commands.len()).map(|i| row(&st.project, i)).collect()
+    };
+    for (i, new_row) in rows.into_iter().enumerate() {
+        if c.models.commands.row_data(i).as_ref() != Some(&new_row) {
+            c.models.commands.set_row_data(i, new_row);
+        }
+    }
+}
+
+pub fn push_detail(c: &ctx) {
+    let Some(index) = c.sel.borrow().command else { return };
+    let (command, problems) = {
+        let st = c.st.borrow();
+        let Some(command) = st.project.commands.get(index).cloned() else { return };
+        (command, command_problems(&st.project, index))
+    };
+    let ui = c.ui();
+    let bridge = ui.global::<bridge>();
+    bridge.set_cmd_name(command.name.as_str().into());
+    bridge.set_cmd_name_error(problems.first().cloned().unwrap_or_default().into());
+    bridge.set_cmd_description(command.description.as_str().into());
+    bridge.set_cmd_category(command.category.as_str().into());
+    bridge.set_cmd_cooldown(command.cooldown.as_str().into());
+    bridge.set_cmd_ephemeral(command.ephemeral);
+    bridge.set_cmd_mode(command.mode.label().into());
+    bridge.set_cmd_script(command.script.as_str().into());
+    bridge.set_cmd_node_count(command.graph.nodes.len() as i32);
+    c.models.options.set_vec(command.options.iter().map(option_to_row).collect::<Vec<_>>());
+    update_preview(c);
+}
+
+fn option_to_row(option: &command_option) -> option_row {
+    option_row {
+        name: option.name.as_str().into(),
+        kind: option.kind.as_str().into(),
+        description: option.description.as_str().into(),
+        required: option.required,
+    }
+}
+
+/// regenerate the code tab
+pub fn update_preview(c: &ctx) {
+    let _ = c;
+}
+
+fn select(c: &ctx, index: Option<usize>) {
+    {
+        let mut sel = c.sel.borrow_mut();
+        sel.command = index;
+        sel.action = None;
+    }
+    let ui = c.ui();
+    ui.global::<bridge>().set_selected_command(index.map(|i| i as i32).unwrap_or(-1));
+    push_detail(c);
+    editor::push_actions(c);
+}
+
+fn with_command<r>(c: &ctx, f: impl FnOnce(&mut command) -> r) -> Option<r> {
+    let index = c.sel.borrow().command?;
+    let mut st = c.st.borrow_mut();
+    st.project.commands.get_mut(index).map(f)
+}
+
+/// after an edit: validation messages, list row, preview, dirty flag
+fn edited(c: &ctx) {
+    let Some(index) = c.sel.borrow().command else { return };
+    let problems = command_problems(&c.st.borrow().project, index);
+    c.ui().global::<bridge>().set_cmd_name_error(problems.first().cloned().unwrap_or_default().into());
+    refresh_rows(c);
+    update_preview(c);
+    c.dirty();
+}
+
+pub fn new_command(project: &project) -> command {
+    let taken: Vec<&str> = project.commands.iter().map(|c| c.name.as_str()).collect();
+    command {
+        name: model::unique_name("new_command", &taken),
+        description: "a brand new command".into(),
+        category: "general".into(),
+        actions: vec![catalog::new_action("reply")],
+        ..Default::default()
+    }
+}
+
+pub fn wire(c: &ctx) {
+    let ui = c.ui();
+    let bridge = ui.global::<bridge>();
+
+    bridge.on_select_command({
+        let c = c.clone();
+        move |i| select(&c, usize::try_from(i).ok())
+    });
+
+    bridge.on_add_command({
+        let c = c.clone();
+        move || {
+            let index = {
+                let mut st = c.st.borrow_mut();
+                let command = new_command(&st.project);
+                st.project.commands.push(command);
+                st.project.commands.len() - 1
+            };
+            c.sel.borrow_mut().command = Some(index);
+            push_list(&c);
+            select(&c, Some(index));
+            c.dirty();
+        }
+    });
+
+    bridge.on_duplicate_command({
+        let c = c.clone();
+        move || {
+            let Some(index) = c.sel.borrow().command else { return };
+            let new_index = {
+                let mut st = c.st.borrow_mut();
+                let mut copy = st.project.commands[index].clone();
+                let taken: Vec<&str> = st.project.commands.iter().map(|c| c.name.as_str()).collect();
+                copy.name = model::unique_name(&format!("{}_copy", copy.name), &taken);
+                st.project.commands.insert(index + 1, copy);
+                index + 1
+            };
+            c.sel.borrow_mut().command = Some(new_index);
+            push_list(&c);
+            select(&c, Some(new_index));
+            c.dirty();
+        }
+    });
+
+    bridge.on_delete_command({
+        let c = c.clone();
+        move || {
+            let Some(index) = c.sel.borrow().command else { return };
+            let name = c.st.borrow().project.commands[index].name.clone();
+            let confirmed = rfd::MessageDialog::new()
+                .set_title("delete command")
+                .set_description(format!("delete /{name}? this can't be undone."))
+                .set_buttons(rfd::MessageButtons::YesNo)
+                .show()
+                == rfd::MessageDialogResult::Yes;
+            if !confirmed {
+                return;
+            }
+            let len = {
+                let mut st = c.st.borrow_mut();
+                st.project.commands.remove(index);
+                st.project.commands.len()
+            };
+            let next = if len == 0 { None } else { Some(index.min(len - 1)) };
+            c.sel.borrow_mut().command = next;
+            push_list(&c);
+            select(&c, next);
+            c.dirty();
+        }
+    });
+
+    bridge.on_command_text_edited({
+        let c = c.clone();
+        move |key, value| {
+            let value = value.to_string();
+            with_command(&c, |command| match key.as_str() {
+                "name" => command.name = value,
+                "description" => command.description = value,
+                "category" => command.category = value,
+                "cooldown" => command.cooldown = value,
+                "script" => command.script = value,
+                _ => {}
+            });
+            if key == "name" {
+                let name = with_command(&c, |command| command.name.clone()).unwrap_or_default();
+                c.ui().global::<bridge>().set_cmd_name(name.into());
+            }
+            edited(&c);
+        }
+    });
+
+    bridge.on_command_ephemeral_toggled({
+        let c = c.clone();
+        move |on| {
+            with_command(&c, |command| command.ephemeral = on);
+            edited(&c);
+        }
+    });
+
+    bridge.on_command_mode_changed({
+        let c = c.clone();
+        move |label| {
+            with_command(&c, |command| {
+                command.mode = command_mode::from_label(&label);
+                if command.mode == command_mode::graph && command.graph.nodes.is_empty() {
+                    crate::graph::ensure_start(&mut command.graph);
+                }
+            });
+            push_detail(&c);
+            editor::push_actions(&c);
+            edited(&c);
+        }
+    });
+
+    bridge.on_add_option({
+        let c = c.clone();
+        move || {
+            with_command(&c, |command| {
+                let taken: Vec<&str> = command.options.iter().map(|o| o.name.as_str()).collect();
+                let name = model::unique_name("text", &taken);
+                command.options.push(command_option {
+                    name,
+                    kind: "string".into(),
+                    description: "some text".into(),
+                    required: false,
+                });
+            });
+            push_detail(&c);
+            edited(&c);
+        }
+    });
+
+    bridge.on_delete_option({
+        let c = c.clone();
+        move |i| {
+            with_command(&c, |command| {
+                if (i as usize) < command.options.len() {
+                    command.options.remove(i as usize);
+                }
+            });
+            push_detail(&c);
+            edited(&c);
+        }
+    });
+
+    bridge.on_option_edited({
+        let c = c.clone();
+        move |i, key, value| {
+            let i = i as usize;
+            let updated = with_command(&c, |command| {
+                let option = command.options.get_mut(i)?;
+                match key.as_str() {
+                    "name" => option.name = value.to_string(),
+                    "kind" => option.kind = value.to_string(),
+                    "description" => option.description = value.to_string(),
+                    _ => {}
+                }
+                Some(option_to_row(option))
+            })
+            .flatten();
+            if let Some(row) = updated {
+                c.models.options.set_row_data(i, row);
+            }
+            edited(&c);
+        }
+    });
+
+    bridge.on_option_required_toggled({
+        let c = c.clone();
+        move |i, on| {
+            with_command(&c, |command| {
+                if let Some(option) = command.options.get_mut(i as usize) {
+                    option.required = on;
+                }
+            });
+            edited(&c);
+        }
+    });
+
+    bridge.on_open_graph({
+        let c = c.clone();
+        move || c.ui().global::<bridge>().set_page("graph".into())
+    });
+}
+
+/// after an action list change on the commands page
+pub fn after_action_change() -> editor::on_change {
+    Rc::new(|c: &ctx| {
+        if c.sel.borrow().page == "commands" {
+            update_preview(c);
+        }
+    })
+}

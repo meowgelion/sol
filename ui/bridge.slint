@@ -1,6 +1,52 @@
 // the bridge between the ui and the rust side: shared state and callbacks.
 // rust owns the project; slint shows models that rust keeps in sync.
 
+export struct command_row {
+    name: string,
+    description: string,
+    mode: string,
+    valid: bool,
+}
+
+export struct option_row {
+    name: string,
+    kind: string,
+    description: string,
+    required: bool,
+}
+
+export struct action_row {
+    kind: string,
+    label: string,
+    summary: string,
+    category: string,
+    tint: color,
+}
+
+export struct field_row {
+    key: string,
+    label: string,
+    value: string,
+    // text | multiline | toggle | choice | script | code
+    kind: string,
+    hint: string,
+    choices: [string],
+}
+
+export struct palette_row {
+    kind: string,
+    label: string,
+    description: string,
+    tint: color,
+    header: bool,
+}
+
+export struct event_row {
+    label: string,
+    detail: string,
+    count: int,
+}
+
 export global bridge {
     // shell
     in-out property <string> page: "home";
@@ -19,9 +65,71 @@ export global bridge {
 
     callback new_project();
     callback open_project();
+    callback open_example();
     callback save_project();
     callback save_project_as();
     callback project_name_edited(string);
     callback project_description_edited(string);
     callback page_changed(string);
+
+    // commands page
+    in property <[command_row]> commands;
+    in property <int> selected_command: -1;
+    in property <string> cmd_name;
+    in property <string> cmd_name_error;
+    in property <string> cmd_description;
+    in property <string> cmd_category;
+    in property <string> cmd_cooldown;
+    in property <bool> cmd_ephemeral;
+    in property <string> cmd_mode: "actions";
+    in property <string> cmd_script;
+    in property <int> cmd_node_count;
+    in property <[option_row]> options;
+    in-out property <string> command_tab: "edit";
+    in property <string> code_preview;
+
+    callback select_command(int);
+    callback add_command();
+    callback duplicate_command();
+    callback delete_command();
+    callback command_text_edited(string /* key */, string /* value */);
+    callback command_ephemeral_toggled(bool);
+    callback command_mode_changed(string);
+    callback add_option();
+    callback delete_option(int);
+    callback option_edited(int, string /* key */, string /* value */);
+    callback option_required_toggled(int, bool);
+    callback open_graph();
+
+    // shared by the commands and events pages: the action list of whatever is selected
+    in property <[action_row]> actions;
+    in property <int> selected_action: -1;
+    in property <[field_row]> fields;
+    in property <string> fields_title;
+    in property <string> fields_description;
+    in property <[palette_row]> palette;
+    in property <[string]> script_names;
+
+    callback select_action(int);
+    callback add_action(string /* kind */);
+    callback delete_action(int);
+    callback duplicate_action(int);
+    callback move_action(int, int /* delta */);
+    callback field_edited(int, string);
+    callback palette_search(string);
+
+    // events page
+    in property <[event_row]> events;
+    in property <int> selected_event: -1;
+    in property <[string]> event_choices;
+    in property <string> ev_label;
+    in property <string> ev_description;
+    in property <string> ev_filter;
+    in property <bool> ev_has_filter;
+
+    callback select_event(int);
+    callback add_event();
+    callback delete_event();
+    callback event_kind_changed(string);
+    callback event_filter_edited(string);
 }

@@ -58,6 +58,23 @@ pub fn wire(ui: &app_window, st: &shared, reload_all: impl Fn() + Clone + 'stati
         }
     });
 
+    bridge.on_open_example({
+        let (ui, st, reload_all) = (ui.as_weak(), st.clone(), reload_all.clone());
+        move || {
+            if !state::confirm_discard(&st) {
+                return;
+            }
+            {
+                let mut st = st.borrow_mut();
+                st.project = crate::sample::example_project();
+                st.path = None;
+                st.dirty = false;
+            }
+            reload_all();
+            state::set_status(&ui.unwrap(), "opened the example project");
+        }
+    });
+
     bridge.on_save_project({
         let (ui, st) = (ui.as_weak(), st.clone());
         move || save(&ui.unwrap(), &st, false)
