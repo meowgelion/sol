@@ -79,5 +79,19 @@ pub fn example_project() -> project {
         ..Default::default()
     });
 
+    project.events.push(crate::model::event_handler {
+        event: "guild_member_add".into(),
+        filter: String::new(),
+        actions: vec![
+            with("dm_user", &[("content", "welcome to {server}, {user}! say hi in the chat 👋")]),
+            with("log", &[("text", "{user} joined {server}")]),
+        ],
+    });
+    project.events.push(crate::model::event_handler {
+        event: "message_create".into(),
+        filter: "!ping".into(),
+        actions: vec![with("reply", &[("content", "pong! 🏓")])],
+    });
+
     project
 }

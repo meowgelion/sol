@@ -11,6 +11,7 @@ export struct command_row {
 export struct option_row {
     name: string,
     kind: string,
+    kind_index: int,
     description: string,
     required: bool,
 }
@@ -31,6 +32,8 @@ export struct field_row {
     kind: string,
     hint: string,
     choices: [string],
+    // index of value in choices, for combo boxes
+    index: int,
 }
 
 export struct palette_row {
@@ -82,7 +85,9 @@ export global bridge {
     in property <string> cmd_cooldown;
     in property <bool> cmd_ephemeral;
     in property <string> cmd_mode: "actions";
+    in-out property <int> cmd_mode_index;
     in property <string> cmd_script;
+    in-out property <int> cmd_script_index: -1;
     in property <int> cmd_node_count;
     in property <[option_row]> options;
     in-out property <string> command_tab: "edit";
@@ -123,6 +128,7 @@ export global bridge {
     in property <int> selected_event: -1;
     in property <[string]> event_choices;
     in property <string> ev_label;
+    in-out property <int> ev_index;
     in property <string> ev_description;
     in property <string> ev_filter;
     in property <bool> ev_has_filter;

@@ -1,0 +1,114 @@
+import { ScrollView, LineEdit, ComboBox, ListView } from "std-widgets.slint";
+import { theme } from "../theme.slint";
+import { bridge } from "../bridge.slint";
+import { card, caption, section_title, icon_button, bar_button, empty_state, list_row, labeled } from "../components.slint";
+import { actions_editor } from "../actions_editor.slint";
+
+export component events_page inherits HorizontalLayout {
+    Rectangle {
+        width: 280px;
+        VerticalLayout {
+            padding: 16px;
+            padding-top: 28px;
+            spacing: 8px;
+            HorizontalLayout {
+                padding-left: 8px;
+                Text {
+                    text: "events";
+                    font-size: theme.subtitle;
+                    font-weight: 600;
+                    color: theme.text;
+                    horizontal-stretch: 1;
+                }
+                icon_button {
+                    icon: @image-url("../icons/plus.svg");
+                    tooltip: "new event handler";
+                    clicked => { bridge.add_event(); }
+                }
+            }
+            ListView {
+                for e[i] in bridge.events: list_row {
+                    title: e.label;
+                    subtitle: e.detail;
+                    tag: e.count;
+                    selected: i == bridge.selected_event;
+                    clicked => { bridge.select_event(i); }
+                }
+            }
+        }
+    }
+    Rectangle {
+        width: 1px;
+        background: theme.stroke;
+    }
+
+    if bridge.selected_event < 0: empty_state {
+        icon: @image-url("../icons/events.svg");
+        title: "no event selected";
+        body: "events run actions when something happens: a member joins, a message is sent, the bot starts...";
+        HorizontalLayout {
+            alignment: center;
+            bar_button {
+                icon: @image-url("../icons/plus.svg");
+                text: "new event handler";
+                accent: true;
+                clicked => { bridge.add_event(); }
+            }
+        }
+    }
+    if bridge.selected_event >= 0: ScrollView {
+        horizontal-stretch: 1;
+        VerticalLayout {
+            padding: 28px;
+            spacing: 16px;
+            alignment: start;
+            HorizontalLayout {
+                Text {
+                    text: "when " + bridge.ev_label;
+                    font-size: theme.title;
+                    font-weight: 600;
+                    color: theme.text;
+                    horizontal-stretch: 1;
+                }
+                icon_button {
+                    icon: @image-url("../icons/trash.svg");
+                    tooltip: "delete event handler";
+                    danger: true;
+                    clicked => { bridge.delete_event(); }
+                }
+            }
+            card {
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+                    section_title { text: "trigger"; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        labeled {
+                            text: "event";
+                            horizontal-stretch: 1;
+                            ComboBox {
+                                model: bridge.event_choices;
+                                current-index <=> bridge.ev_index;
+                                selected(value) => { bridge.event_kind_changed(value); }
+                            }
+                        }
+                        if bridge.ev_has_filter: labeled {
+                            text: "only when the message starts with";
+                            horizontal-stretch: 1;
+                            LineEdit {
+                                text: bridge.ev_filter;
+                                placeholder-text: "e.g. !ping (empty = every message)";
+                                edited(value) => { bridge.event_filter_edited(value); }
+                            }
+                        }
+                    }
+                    caption { text: bridge.ev_description; }
+                }
+            }
+            actions_editor {
+                empty_text: "nothing happens yet. add an action.";
+            }
+        }
+    }
+}

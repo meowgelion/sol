@@ -46,7 +46,7 @@ export component fields_editor inherits VerticalLayout {
         }
         if f.kind == "choice" || f.kind == "script": ComboBox {
             model: f.choices;
-            current-value: f.value;
+            current-index: f.index;
             selected(value) => { bridge.field_edited(i, value); }
         }
         if f.hint != "": caption {

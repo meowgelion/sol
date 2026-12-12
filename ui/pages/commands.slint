@@ -8,6 +8,7 @@ component option_editor inherits Rectangle {
     in property <int> index;
     in property <string> name;
     in property <string> kind;
+    in property <int> kind_index;
     in property <string> description;
     in property <bool> required;
 
@@ -22,7 +23,7 @@ component option_editor inherits Rectangle {
         }
         ComboBox {
             model: ["string", "integer", "number", "boolean", "user", "channel", "role", "attachment"];
-            current-value: root.kind;
+            current-index: root.kind_index;
             width: 130px;
             selected(value) => { bridge.option_edited(root.index, "kind", value); }
         }
@@ -101,7 +102,7 @@ component command_details inherits VerticalLayout {
                     horizontal-stretch: 1;
                     ComboBox {
                         model: ["actions", "node graph", "script"];
-                        current-value: bridge.cmd_mode;
+                        current-index <=> bridge.cmd_mode_index;
                         selected(value) => { bridge.command_mode_changed(value); }
                     }
                 }
@@ -138,6 +139,7 @@ component command_details inherits VerticalLayout {
                 index: i;
                 name: o.name;
                 kind: o.kind;
+                kind_index: o.kind_index;
                 description: o.description;
                 required: o.required;
             }
@@ -185,7 +187,7 @@ component command_details inherits VerticalLayout {
             }
             if bridge.script_names.length > 0: ComboBox {
                 model: bridge.script_names;
-                current-value: bridge.cmd_script;
+                current-index <=> bridge.cmd_script_index;
                 selected(value) => { bridge.command_text_edited("script", value); }
             }
         }
@@ -287,6 +289,7 @@ export component commands_page inherits HorizontalLayout {
             VerticalLayout {
                 padding: 28px;
                 padding-top: 12px;
+                alignment: start;
                 command_details { }
             }
         }

@@ -113,13 +113,16 @@ pub fn field_rows(c: &ctx, kind: &str, values: &BTreeMap<String, String>) -> Vec
                 field_kind::choice(options) => ("choice", options.iter().map(|o| o.to_string()).collect()),
                 field_kind::script => ("script", scripts.clone()),
             };
+            let value = values.get(field.key).cloned().unwrap_or_else(|| field.default.to_string());
+            let index = choices.iter().position(|choice| *choice == value).map(|i| i as i32).unwrap_or(-1);
             field_row {
                 key: field.key.into(),
                 label: field.label.into(),
-                value: values.get(field.key).cloned().unwrap_or_else(|| field.default.to_string()).into(),
+                value: value.into(),
                 kind: kind_name.into(),
                 hint: field.hint.into(),
                 choices: strings(choices),
+                index,
             }
         })
         .collect()

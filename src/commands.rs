@@ -90,7 +90,10 @@ pub fn push_detail(c: &ctx) {
     bridge.set_cmd_cooldown(command.cooldown.as_str().into());
     bridge.set_cmd_ephemeral(command.ephemeral);
     bridge.set_cmd_mode(command.mode.label().into());
+    bridge.set_cmd_mode_index(command_mode::all.iter().position(|mode| *mode == command.mode).unwrap_or(0) as i32);
     bridge.set_cmd_script(command.script.as_str().into());
+    let scripts = editor::module_script_names(c);
+    bridge.set_cmd_script_index(scripts.iter().position(|name| *name == command.script).map(|i| i as i32).unwrap_or(-1));
     bridge.set_cmd_node_count(command.graph.nodes.len() as i32);
     c.models.options.set_vec(command.options.iter().map(option_to_row).collect::<Vec<_>>());
     update_preview(c);
@@ -100,6 +103,7 @@ fn option_to_row(option: &command_option) -> option_row {
     option_row {
         name: option.name.as_str().into(),
         kind: option.kind.as_str().into(),
+        kind_index: model::option_kinds.iter().position(|kind| *kind == option.kind).unwrap_or(0) as i32,
         description: option.description.as_str().into(),
         required: option.required,
     }

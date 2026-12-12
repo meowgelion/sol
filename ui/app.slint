@@ -7,6 +7,7 @@ import { empty_state } from "components.slint";
 import { bridge } from "bridge.slint";
 import { home_page } from "pages/home.slint";
 import { commands_page } from "pages/commands.slint";
+import { events_page } from "pages/events.slint";
 
 export { theme, bridge }
 
@@ -52,7 +53,8 @@ export component app_window inherits Window {
 
             if bridge.page == "home": home_page { }
             if bridge.page == "commands": commands_page { }
-            if bridge.page != "home" && bridge.page != "commands": empty_state {
+            if bridge.page == "events": events_page { }
+            if bridge.page != "home" && bridge.page != "commands" && bridge.page != "events": empty_state {
                 icon: @image-url("icons/logo.svg");
                 title: bridge.page;
                 body: "coming soon";

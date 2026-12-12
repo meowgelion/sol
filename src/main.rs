@@ -7,6 +7,7 @@ mod catalog;
 mod commands;
 mod config;
 mod editor;
+mod events;
 mod graph;
 mod home;
 mod model;
@@ -58,18 +59,31 @@ fn main() -> Result<(), slint::PlatformError> {
                 if !c.st.borrow().project.commands.is_empty() {
                     sel.command = Some(0);
                 }
+                if !c.st.borrow().project.events.is_empty() {
+                    sel.event = Some(0);
+                }
             }
             state::push_project(&c.ui(), &c.st);
             editor::push_script_names(&c);
             commands::push_list(&c);
             commands::push_detail(&c);
+            events::push_list(&c);
+            events::push_detail(&c);
             editor::push_actions(&c);
         }
     };
 
     home::wire(&ui, &st, reload_all.clone());
     commands::wire(&c);
-    editor::wire(&c, commands::after_action_change(), Rc::new(|_, _| {}), Rc::new(|_, _, _| {}));
+    events::wire(&c);
+    let after_action_change: editor::on_change = {
+        let commands_changed = commands::after_action_change();
+        Rc::new(move |c: &editor::ctx| {
+            commands_changed(c);
+            events::after_action_change(c);
+        })
+    };
+    editor::wire(&c, after_action_change, Rc::new(|_, _| {}), Rc::new(|_, _, _| {}));
 
     ui.global::<bridge>().on_page_changed({
         let c = c.clone();
