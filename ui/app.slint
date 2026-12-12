@@ -20,7 +20,7 @@ export component app_window inherits Window {
     icon: @image-url("icons/logo.svg");
     preferred-width: 1280px;
     preferred-height: 820px;
-    min-width: 900px;
+    min-width: 1000px;
     min-height: 600px;
     background: theme.base;
     default-font-size: theme.body;
@@ -82,6 +82,8 @@ export component app_window inherits Window {
                 compact <=> bridge.nav_compact;
                 project_name: bridge.project_name;
                 dirty: bridge.dirty;
+                status: bridge.status;
+                status_seq: bridge.status_seq;
             }
 
             // content layer with the rounded top-left corner winui uses

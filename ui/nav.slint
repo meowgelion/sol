@@ -60,6 +60,23 @@ export component nav_pane inherits Rectangle {
     in-out property <bool> compact;
     in property <string> project_name;
     in property <bool> dirty;
+    // toast: a short message that fades out after a few seconds
+    in property <string> status;
+    in property <int> status_seq;
+    property <bool> toast_visible;
+    changed status_seq => {
+        self.toast_visible = true;
+        toast_timer.running = false;
+        toast_timer.running = true;
+    }
+    toast_timer := Timer {
+        interval: 3.5s;
+        running: false;
+        triggered => {
+            root.toast_visible = false;
+            self.running = false;
+        }
+    }
 
     width: root.compact ? 52px : 248px;
     animate width { duration: 180ms; easing: ease-in-out; }
@@ -123,6 +140,52 @@ export component nav_pane inherits Rectangle {
         }
 
         Rectangle { vertical-stretch: 1; }
+
+        // winui InfoBar-style toast (lives here so it never sits under the code editor)
+        if !root.compact: Rectangle {
+            // room for two lines of text
+            height: root.toast_visible ? 56px : 0px;
+            animate height { duration: 160ms; easing: ease-out; }
+            opacity: root.toast_visible ? 1 : 0;
+            animate opacity { duration: 200ms; }
+            clip: true;
+            Rectangle {
+                x: 4px;
+                width: parent.width - 8px;
+                height: parent.height - 8px;
+                y: 0;
+                border-radius: theme.radius;
+                background: theme.card;
+                border-width: 1px;
+                border-color: theme.stroke;
+                drop-shadow-blur: 8px;
+                drop-shadow-color: #00000020;
+                HorizontalLayout {
+                    padding: 8px;
+                    padding-left: 10px;
+                    spacing: 8px;
+                    Image {
+                        source: @image-url("icons/info.svg");
+                        width: 14px;
+                        colorize: theme.accent;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.status;
+                        color: theme.text;
+                        font-size: theme.caption;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.toast_visible = false; }
+                }
+            }
+        }
 
         Rectangle {
             height: 1px;

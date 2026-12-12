@@ -74,7 +74,19 @@ pub fn push(c: &ctx) {
     }
     let (names, selected) = {
         let st = c.st.borrow();
-        let names: Vec<String> = st.project.commands.iter().map(|command| format!("/{}", command.name)).collect();
+        // mark the ones that already are graphs
+        let names: Vec<String> = st
+            .project
+            .commands
+            .iter()
+            .map(|command| {
+                if command.mode == command_mode::graph {
+                    format!("/{}  · graph", command.name)
+                } else {
+                    format!("/{}", command.name)
+                }
+            })
+            .collect();
         (names, c.sel.borrow().command.and_then(|i| st.project.commands.get(i).cloned()))
     };
     let ui = c.ui();

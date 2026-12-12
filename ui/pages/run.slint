@@ -1,20 +1,38 @@
 import { LineEdit, ListView } from "std-widgets.slint";
 import { theme } from "../theme.slint";
 import { bridge } from "../bridge.slint";
-import { card, caption, section_title, icon_button, bar_button, page_header, labeled, badge } from "../components.slint";
+import { card, caption, section_title, icon_button, bar_button, labeled, badge, secret_field } from "../components.slint";
 
 export component run_page inherits VerticalLayout {
     padding: 28px;
     spacing: 16px;
 
-    page_header {
-        title: "run bot";
-        subtitle: "export your project into a sol bot and run it right here.";
+    HorizontalLayout {
+        spacing: 12px;
         VerticalLayout {
-            alignment: center;
-            badge {
-                text: bridge.run_state;
-                tint: bridge.running ? theme.success : bridge.busy ? theme.warning : theme.text_tertiary;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                Text {
+                    text: "run bot";
+                    font-size: theme.title;
+                    font-weight: 600;
+                    color: theme.text;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    padding-top: 4px;
+                    badge {
+                        text: bridge.run_state;
+                        tint: bridge.running ? theme.success : bridge.busy ? theme.warning : theme.text_tertiary;
+                    }
+                }
+            }
+            Text {
+                text: "export your project into a sol bot and run it right here.";
+                color: theme.text_secondary;
             }
         }
     }
@@ -62,10 +80,75 @@ export component run_page inherits VerticalLayout {
                 labeled {
                     text: "bot token";
                     horizontal-stretch: 2;
-                    LineEdit {
-                        input-type: password;
-                        placeholder-text: bridge.token_saved ? "saved in .env — paste a new one to replace it" : "paste your bot token";
-                        edited(value) => { bridge.token_edited(value); }
+                    // saved: a quiet summary instead of a box full of dots
+                    if bridge.token_saved && !bridge.token_editing: Rectangle {
+                        height: 32px;
+                        border-radius: theme.radius_small;
+                        background: theme.subtle_pressed;
+                        border-width: 1px;
+                        border-color: theme.stroke;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 2px;
+                            spacing: 8px;
+                            Image {
+                                source: @image-url("../icons/key.svg");
+                                width: 14px;
+                                colorize: theme.success;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: "saved in .env";
+                                color: theme.text;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: bridge.token_hint;
+                                color: theme.text_tertiary;
+                                font-family: theme.mono;
+                                font-size: theme.caption;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            bar_button {
+                                icon: @image-url("../icons/rename.svg");
+                                text: "replace";
+                                height: 28px;
+                                y: 2px;
+                                clicked => { bridge.token_editing = true; }
+                            }
+                            bar_button {
+                                icon: @image-url("../icons/trash.svg");
+                                text: "remove";
+                                height: 28px;
+                                y: 2px;
+                                clicked => { bridge.remove_token(); }
+                            }
+                        }
+                    }
+                    if !bridge.token_saved || bridge.token_editing: HorizontalLayout {
+                        spacing: 6px;
+                        secret_field {
+                            horizontal-stretch: 1;
+                            text <=> bridge.token_input;
+                            placeholder: "paste your bot token";
+                            accepted(value) => { bridge.save_token(value); }
+                        }
+                        bar_button {
+                            icon: @image-url("../icons/save.svg");
+                            text: "save";
+                            accent: true;
+                            enabled: bridge.token_input != "";
+                            clicked => { bridge.save_token(bridge.token_input); }
+                        }
+                        if bridge.token_saved: bar_button {
+                            icon: @image-url("../icons/close.svg");
+                            text: "cancel";
+                            clicked => {
+                                bridge.token_input = "";
+                                bridge.token_editing = false;
+                            }
+                        }
                     }
                 }
                 labeled {
@@ -79,7 +162,7 @@ export component run_page inherits VerticalLayout {
                 }
             }
             caption {
-                text: "the token is written to the sol folder's .env file, never into your project file.";
+                text: "the token is kept in the sol folder's .env file, never in your project file. get one at discord.com/developers > your app > bot.";
                 color: theme.text_tertiary;
             }
         }

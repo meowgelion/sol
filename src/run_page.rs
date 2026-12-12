@@ -81,16 +81,27 @@ fn folder(c: &ctx) -> Option<PathBuf> {
     (!folder.trim().is_empty()).then(|| PathBuf::from(folder.trim()))
 }
 
+fn saved_token(folder: &Path) -> Option<String> {
+    let env = std::fs::read_to_string(folder.join(".env")).ok()?;
+    env.lines()
+        .find_map(|line| line.trim().strip_prefix("discord_token="))
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
 fn token_saved(folder: &Path) -> bool {
-    std::fs::read_to_string(folder.join(".env"))
-        .map(|env| {
-            env.lines().any(|line| line.trim().strip_prefix("discord_token=").is_some_and(|value| !value.trim().is_empty()))
-        })
-        .unwrap_or(false)
+    saved_token(folder).is_some()
+}
+
+/// "••••3f9a" — enough to recognise a token without showing it
+pub fn token_hint(token: &str) -> String {
+    let tail: String = token.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+    format!("••••{tail}")
 }
 
 pub fn push(c: &ctx) {
     let ui = c.ui();
+    flush_pending_token(c);
     let bridge = ui.global::<bridge>();
     let project_folder = c.st.borrow().project.sol_folder.clone();
     bridge.set_sol_folder(project_folder.as_str().into());
@@ -100,6 +111,7 @@ pub fn push(c: &ctx) {
             bridge.set_sol_folder_ok(false);
             bridge.set_sol_folder_state("pick the folder of a sol bot, or use \"get sol\" to download a fresh one.".into());
             bridge.set_token_saved(false);
+            bridge.set_token_hint("".into());
         }
         Some(path) if export::is_sol_project(&path) => {
             let installed = path.join("node_modules").is_dir();
@@ -107,13 +119,37 @@ pub fn push(c: &ctx) {
             bridge.set_sol_folder_state(
                 if installed { "✓ sol project found" } else { "✓ sol project found — packages aren't installed yet" }.into(),
             );
-            bridge.set_token_saved(token_saved(&path));
+            let token = saved_token(&path);
+            bridge.set_token_saved(token.is_some());
+            bridge.set_token_hint(token.as_deref().map(token_hint).unwrap_or_default().into());
         }
         Some(_) => {
             bridge.set_sol_folder_ok(false);
             bridge.set_sol_folder_state("that folder isn't a sol project (no src/sol/index.ts).".into());
             bridge.set_token_saved(false);
         }
+    }
+}
+
+thread_local! {
+    static pending_slot: RefCell<Option<Rc<RefCell<run_state>>>> = const { RefCell::new(None) };
+}
+
+/// a token saved before there was a folder goes into .env as soon as there is one
+fn flush_pending_token(c: &ctx) {
+    let Some(run) = pending_slot.with(|slot| slot.borrow().clone()) else { return };
+    let token = run.borrow().pending_token.clone();
+    if token.is_empty() {
+        return;
+    }
+    if let Some(path) = folder(c).filter(|path| export::is_sol_project(path))
+        && export::write_env(&path, &[("discord_token", &token)]).is_ok()
+    {
+        run.borrow_mut().pending_token.clear();
+        let ui = c.ui();
+        let bridge = ui.global::<bridge>();
+        bridge.set_token_input("".into());
+        bridge.set_token_editing(false);
     }
 }
 
@@ -142,6 +178,7 @@ fn do_export(c: &ctx, run: &Rc<RefCell<run_state>>) -> bool {
     match result {
         Ok(lines) => {
             log(&ui, &format!("› exported to {}", path.display()), tone::app);
+            crate::state::set_status(&ui, "exported");
             for line in lines {
                 log(&ui, &format!("  {line}"), tone::muted);
             }
@@ -291,6 +328,7 @@ pub fn wire(c: &ctx) {
     let bridge = ui.global::<bridge>();
     bridge.set_console(ModelRc::new(VecModel::<log_line>::default()));
     let run = Rc::new(RefCell::new(run_state::default()));
+    pending_slot.with(|slot| *slot.borrow_mut() = Some(run.clone()));
 
     bridge.on_pick_sol_folder({
         let c = c.clone();
@@ -348,9 +386,47 @@ pub fn wire(c: &ctx) {
         }
     });
 
-    bridge.on_token_edited({
-        let run = run.clone();
-        move |value| run.borrow_mut().pending_token = value.to_string()
+    bridge.on_save_token({
+        let (c, run) = (c.clone(), run.clone());
+        move |value| {
+            let token = value.trim().to_string();
+            if token.is_empty() {
+                return;
+            }
+            let ui = c.ui();
+            let bridge = ui.global::<bridge>();
+            match folder(&c).filter(|path| export::is_sol_project(path)) {
+                Some(path) => match export::write_env(&path, &[("discord_token", &token)]) {
+                    Ok(()) => {
+                        run.borrow_mut().pending_token.clear();
+                        bridge.set_token_input("".into());
+                        bridge.set_token_editing(false);
+                        push(&c);
+                        crate::state::set_status(&ui, "token saved to .env");
+                    }
+                    Err(error) => log(&ui, &format!("› {error}"), tone::bad),
+                },
+                None => {
+                    // no sol folder yet: hold on to it and write it once there is one
+                    run.borrow_mut().pending_token = token;
+                    crate::state::set_status(&ui, "pick a sol folder and the token will be saved there");
+                }
+            }
+        }
+    });
+
+    bridge.on_remove_token({
+        let c = c.clone();
+        move || {
+            let Some(path) = folder(&c) else { return };
+            match export::write_env(&path, &[("discord_token", "")]) {
+                Ok(()) => {
+                    push(&c);
+                    crate::state::set_status(&c.ui(), "token removed from .env");
+                }
+                Err(error) => log(&c.ui(), &format!("› {error}"), tone::bad),
+            }
+        }
     });
 
     bridge.on_dev_guild_edited({
@@ -407,4 +483,15 @@ pub fn wire(c: &ctx) {
             slint::CloseRequestResponse::HideWindow
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_hints_show_the_end() {
+        assert_eq!(token_hint("abcdef123"), "••••f123");
+        assert_eq!(token_hint("ab"), "••••ab");
+    }
 }

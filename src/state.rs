@@ -44,8 +44,11 @@ pub fn mark_dirty(ui: &app_window, st: &shared) {
     push_project(ui, st);
 }
 
+/// show a short message in the toast at the bottom of the navigation pane
 pub fn set_status(ui: &app_window, text: impl Into<String>) {
-    ui.global::<bridge>().set_status(text.into().into());
+    let bridge = ui.global::<bridge>();
+    bridge.set_status(text.into().into());
+    bridge.set_status_seq(bridge.get_status_seq() + 1);
 }
 
 /// ask before throwing away unsaved work. true = ok to continue

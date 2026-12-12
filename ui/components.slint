@@ -297,3 +297,57 @@ export component labeled inherits VerticalLayout {
         wrap: word-wrap;
     }
 }
+
+// a field for secrets (bot tokens). the stock password box draws one big dot
+// per character; this keeps it small and quiet, with its own reveal toggle.
+export component secret_field inherits Rectangle {
+    in property <string> placeholder;
+    in-out property <string> text;
+    in-out property <bool> revealed: false;
+    callback accepted(string);
+
+    height: 32px;
+    border-radius: theme.radius_small;
+    background: theme.dark ? #ffffff0f : #ffffffb3;
+    border-width: 1px;
+    border-color: input.has-focus ? theme.accent : theme.stroke_strong;
+    accessible-role: text-input;
+    accessible-label: placeholder;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 2px;
+        spacing: 4px;
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+            input := TextInput {
+                accessible-role: none;
+                width: 100%;
+                y: (parent.height - self.height) / 2;
+                text <=> root.text;
+                single-line: true;
+                input-type: root.revealed ? InputType.text : InputType.password;
+                font-family: theme.mono;
+                // the password dots come out heavy at full size
+                font-size: root.revealed ? 12px : 8px;
+                color: root.revealed ? theme.text : theme.text_secondary;
+                vertical-alignment: center;
+                accepted => { root.accepted(self.text); }
+            }
+            if root.text == "": Text {
+                x: 0;
+                text: root.placeholder;
+                color: theme.text_tertiary;
+                vertical-alignment: center;
+            }
+        }
+        icon_button {
+            icon: root.revealed ? @image-url("icons/eye_off.svg") : @image-url("icons/eye.svg");
+            tooltip: root.revealed ? "hide" : "show";
+            size: 28px;
+            y: (parent.height - self.height) / 2;
+            clicked => { root.revealed = !root.revealed; }
+        }
+    }
+}

@@ -474,7 +474,7 @@ export component commands_page inherits HorizontalLayout {
                 }
             }
             if bridge.commands.length > 0 && bridge.dragging_command < 0: Text {
-                text: "drag commands onto a folder to group them";
+                text: bridge.folder_choices.length > 1 ? "drag commands onto a folder to group them" : "use the folder button to group commands";
                 color: theme.text_tertiary;
                 font-size: 11px;
                 horizontal-alignment: center;

@@ -93,6 +93,8 @@ export global bridge {
     in-out property <bool> nav_compact: false;
     in property <bool> dirty: false;
     in property <string> status: "";
+    // bumps every time a status message is posted, so repeats still show
+    in property <int> status_seq: 0;
 
     // project
     in property <string> project_name: "untitled";
@@ -235,6 +237,10 @@ export global bridge {
     in property <string> sol_folder_state;
     in property <bool> sol_folder_ok;
     in property <bool> token_saved;
+    // "••••3f9a": the end of the saved token, so you can tell which one it is
+    in property <string> token_hint;
+    in-out property <bool> token_editing;
+    in-out property <string> token_input;
     in property <string> dev_guild_id;
     in property <bool> running;
     in property <bool> busy;
@@ -244,7 +250,8 @@ export global bridge {
     callback pick_sol_folder();
     callback sol_folder_edited(string);
     callback get_sol();
-    callback token_edited(string);
+    callback save_token(string);
+    callback remove_token();
     callback dev_guild_edited(string);
     callback export_project();
     callback install_packages();
