@@ -10,6 +10,7 @@ import { commands_page } from "pages/commands.slint";
 import { events_page } from "pages/events.slint";
 import { graph_page } from "pages/graph.slint";
 import { scripts_page } from "pages/scripts.slint";
+import { run_page } from "pages/run.slint";
 
 export { theme, bridge }
 
@@ -58,7 +59,8 @@ export component app_window inherits Window {
             if bridge.page == "events": events_page { }
             if bridge.page == "graph": graph_page { }
             if bridge.page == "scripts": scripts_page { }
-            if bridge.page != "home" && bridge.page != "commands" && bridge.page != "events" && bridge.page != "graph" && bridge.page != "scripts": empty_state {
+            if bridge.page == "run": run_page { }
+            if bridge.page == "settings": empty_state {
                 icon: @image-url("icons/logo.svg");
                 title: bridge.page;
                 body: "coming soon";

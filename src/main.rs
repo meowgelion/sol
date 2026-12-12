@@ -14,6 +14,8 @@ mod graph;
 mod graph_page;
 mod home;
 mod model;
+mod run_page;
+mod runner;
 mod sample;
 mod scripts;
 mod state;
@@ -129,6 +131,7 @@ fn main() -> Result<(), slint::PlatformError> {
             events::push_detail(&c);
             scripts::push_list(&c);
             scripts::push_detail(&c);
+            run_page::push(&c);
             editor::push_actions(&c);
         }
     };
@@ -146,6 +149,7 @@ fn main() -> Result<(), slint::PlatformError> {
     editor::wire(&c, after_action_change, Rc::new(graph_page::add_node), Rc::new(graph_page::node_field_edited));
     graph_page::wire(&c);
     scripts::wire(&c);
+    run_page::wire(&c);
 
     ui.global::<bridge>().on_page_changed({
         let c = c.clone();
@@ -165,6 +169,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     events::push_list(&c);
                     events::push_detail(&c);
                 }
+                "run" => run_page::push(&c),
                 "scripts" => {
                     scripts::push_list(&c);
                     scripts::push_detail(&c);

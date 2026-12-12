@@ -75,6 +75,11 @@ export struct script_row {
     lines: int,
 }
 
+export struct log_line {
+    text: string,
+    tint: color,
+}
+
 export global bridge {
     // shell
     in-out property <string> page: "home";
@@ -192,6 +197,28 @@ export global bridge {
     callback script_name_edited(string);
     callback script_role_changed(int);
     callback script_source_edited(string);
+
+    // run page
+    in property <string> sol_folder;
+    in property <string> sol_folder_state;
+    in property <bool> sol_folder_ok;
+    in property <bool> token_saved;
+    in property <string> dev_guild_id;
+    in property <bool> running;
+    in property <bool> busy;
+    in property <string> run_state: "stopped";
+    in property <[log_line]> console;
+
+    callback pick_sol_folder();
+    callback sol_folder_edited(string);
+    callback get_sol();
+    callback token_edited(string);
+    callback dev_guild_edited(string);
+    callback export_project();
+    callback install_packages();
+    callback start_bot();
+    callback stop_bot();
+    callback clear_console();
 
     // events page
     in property <[event_row]> events;

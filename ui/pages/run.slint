@@ -1,0 +1,163 @@
+import { LineEdit, ListView } from "std-widgets.slint";
+import { theme } from "../theme.slint";
+import { bridge } from "../bridge.slint";
+import { card, caption, section_title, icon_button, bar_button, page_header, labeled, badge } from "../components.slint";
+
+export component run_page inherits VerticalLayout {
+    padding: 28px;
+    spacing: 16px;
+
+    page_header {
+        title: "run bot";
+        subtitle: "export your project into a sol bot and run it right here.";
+        VerticalLayout {
+            alignment: center;
+            badge {
+                text: bridge.run_state;
+                tint: bridge.running ? theme.success : bridge.busy ? theme.warning : theme.text_tertiary;
+            }
+        }
+    }
+
+    card {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            section_title { text: "sol project"; }
+            HorizontalLayout {
+                spacing: 8px;
+                labeled {
+                    text: "folder";
+                    horizontal-stretch: 1;
+                    LineEdit {
+                        text: bridge.sol_folder;
+                        placeholder-text: "a folder with a sol bot in it";
+                        edited(value) => { bridge.sol_folder_edited(value); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: end;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        bar_button {
+                            icon: @image-url("../icons/folder.svg");
+                            text: "browse";
+                            clicked => { bridge.pick_sol_folder(); }
+                        }
+                        bar_button {
+                            icon: @image-url("../icons/import.svg");
+                            text: "get sol";
+                            enabled: !bridge.busy && !bridge.running;
+                            clicked => { bridge.get_sol(); }
+                        }
+                    }
+                }
+            }
+            caption {
+                text: bridge.sol_folder_state;
+                color: bridge.sol_folder_ok ? theme.success : theme.text_secondary;
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                labeled {
+                    text: "bot token";
+                    horizontal-stretch: 2;
+                    LineEdit {
+                        input-type: password;
+                        placeholder-text: bridge.token_saved ? "saved in .env — paste a new one to replace it" : "paste your bot token";
+                        edited(value) => { bridge.token_edited(value); }
+                    }
+                }
+                labeled {
+                    text: "dev server id (optional, commands show up instantly there)";
+                    horizontal-stretch: 1;
+                    LineEdit {
+                        text: bridge.dev_guild_id;
+                        placeholder-text: "server id";
+                        edited(value) => { bridge.dev_guild_edited(value); }
+                    }
+                }
+            }
+            caption {
+                text: "the token is written to the sol folder's .env file, never into your project file.";
+                color: theme.text_tertiary;
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 4px;
+        alignment: start;
+        bar_button {
+            icon: @image-url("../icons/export.svg");
+            text: "export";
+            enabled: bridge.sol_folder_ok && !bridge.busy;
+            clicked => { bridge.export_project(); }
+        }
+        bar_button {
+            icon: @image-url("../icons/import.svg");
+            text: "install packages";
+            enabled: bridge.sol_folder_ok && !bridge.busy && !bridge.running;
+            clicked => { bridge.install_packages(); }
+        }
+        if !bridge.running: bar_button {
+            icon: @image-url("../icons/play.svg");
+            text: "start";
+            accent: true;
+            enabled: bridge.sol_folder_ok && !bridge.busy;
+            clicked => { bridge.start_bot(); }
+        }
+        if bridge.running: bar_button {
+            icon: @image-url("../icons/stop.svg");
+            text: "stop";
+            accent: true;
+            clicked => { bridge.stop_bot(); }
+        }
+    }
+
+    card {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+            HorizontalLayout {
+                padding-left: 8px;
+                Image {
+                    source: @image-url("../icons/terminal.svg");
+                    width: 16px;
+                    colorize: theme.text_secondary;
+                }
+                Text {
+                    text: "  console";
+                    color: theme.text;
+                    font-weight: 600;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                icon_button {
+                    icon: @image-url("../icons/trash.svg");
+                    tooltip: "clear";
+                    clicked => { bridge.clear_console(); }
+                }
+            }
+            log := ListView {
+                vertical-stretch: 1;
+                // follow new output
+                changed content-height => { self.content-y = min(0px, self.visible-height - self.content-height); }
+                for line in bridge.console: Text {
+                    x: 8px;
+                    text: line.text;
+                    color: line.tint;
+                    font-family: theme.mono;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    width: log.visible-width - 16px;
+                }
+            }
+            if bridge.console.length == 0: caption {
+                text: "output from export, npm and your bot shows up here.";
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
