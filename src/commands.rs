@@ -111,7 +111,14 @@ fn option_to_row(option: &command_option) -> option_row {
 
 /// regenerate the code tab
 pub fn update_preview(c: &ctx) {
-    let _ = c;
+    let Some(index) = c.sel.borrow().command else { return };
+    let code = {
+        let st = c.st.borrow();
+        let Some(command) = st.project.commands.get(index) else { return };
+        let (code, problems) = crate::codegen::command_source(&st.project, command);
+        if problems.is_empty() { code } else { format!("// problems:\n// - {}\n\n{code}", problems.join("\n// - ")) }
+    };
+    c.ui().global::<bridge>().set_code_preview(code.into());
 }
 
 fn select(c: &ctx, index: Option<usize>) {

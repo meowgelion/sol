@@ -36,6 +36,7 @@ export component fields_editor inherits VerticalLayout {
             text: f.value;
             height: 180px;
             font-size: 13px;
+            font-family: theme.mono;
             wrap: no-wrap;
             edited(value) => { bridge.field_edited(i, value); }
         }

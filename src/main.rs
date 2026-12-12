@@ -4,10 +4,12 @@
 #![allow(non_camel_case_types, non_upper_case_globals)]
 
 mod catalog;
+mod codegen;
 mod commands;
 mod config;
 mod editor;
 mod events;
+mod export;
 mod graph;
 mod home;
 mod model;
@@ -21,12 +23,62 @@ use std::rc::Rc;
 
 slint::include_modules!();
 
+/// `sol_ui --export <project.solui | --example> <sol folder>` exports without opening a window
+fn headless_export(args: &[String]) -> Option<i32> {
+    let at = args.iter().position(|arg| arg == "--export")?;
+    let (Some(source), Some(folder)) = (args.get(at + 1), args.get(at + 2)) else {
+        eprintln!("usage: sol_ui --export <project.solui | --example> <sol project folder>");
+        return Some(2);
+    };
+    let project = if source == "--example" {
+        sample::example_project()
+    } else {
+        match model::load(std::path::Path::new(source)) {
+            Ok(project) => project,
+            Err(error) => {
+                eprintln!("{error}");
+                return Some(1);
+            }
+        }
+    };
+    match export::export(&project, std::path::Path::new(folder)) {
+        Ok(log) => {
+            for line in log {
+                println!("{line}");
+            }
+            Some(0)
+        }
+        Err(problems) => {
+            eprintln!("export failed:");
+            for problem in problems {
+                eprintln!("  - {problem}");
+            }
+            Some(1)
+        }
+    }
+}
+
+/// a monospace font that's actually installed
+fn mono_font() -> &'static str {
+    if cfg!(windows) {
+        let fonts = std::env::var("WINDIR").map(|dir| std::path::PathBuf::from(dir).join("Fonts")).unwrap_or_default();
+        if fonts.join("CascadiaMono.ttf").exists() { "Cascadia Mono" } else { "Consolas" }
+    } else if cfg!(target_os = "macos") {
+        "Menlo"
+    } else {
+        "DejaVu Sans Mono"
+    }
+}
+
 fn main() -> Result<(), slint::PlatformError> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = headless_export(&args) {
+        std::process::exit(code);
+    }
     let config = config::load();
     let st: state::shared = Rc::new(RefCell::new(state::state::new(config)));
 
     // open the project passed on the command line, or the last one used
-    let args: Vec<String> = std::env::args().skip(1).collect();
     let to_open = args
         .iter()
         .find(|arg| arg.ends_with(&format!(".{}", model::file_extension)))
@@ -39,6 +91,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     let ui = app_window::new()?;
+    ui.global::<theme>().set_mono(mono_font().into());
     let models = Rc::new(editor::models::new());
     models.attach(&ui);
     let c = editor::ctx {

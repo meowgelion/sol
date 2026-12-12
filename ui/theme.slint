@@ -44,5 +44,6 @@ export global theme {
     out property <length> body_strong: 14px;
     out property <length> subtitle: 20px;
     out property <length> title: 28px;
-    out property <string> mono: "Cascadia Mono";
+    // set from rust to a monospace font that exists on this machine
+    in property <string> mono: "monospace";
 }
