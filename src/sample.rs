@@ -79,6 +79,32 @@ pub fn example_project() -> project {
         ..Default::default()
     });
 
+    // a node graph command: roll a number, then branch on it
+    let mut vibe = command {
+        name: "vibe_check".into(),
+        description: "are you passing the vibe check?".into(),
+        category: "fun".into(),
+        actions: vec![
+            with("random_number", &[("variable", "vibe"), ("min", "1"), ("max", "100")]),
+            with("branch", &[("left", "{var.vibe}"), ("operator", "greater than"), ("right", "50")]),
+        ],
+        ..Default::default()
+    };
+    crate::graph_page::convert_to_graph(&mut vibe);
+    {
+        let graph = &mut vibe.graph;
+        let branch = graph.nodes.iter().find(|node| node.kind == "branch").map(|node| (node.id, node.x, node.y)).unwrap();
+        for (port, (content, dy)) in [("✅ vibe check passed ({var.vibe}/100)", -40.0), ("❌ vibe check failed ({var.vibe}/100)", 100.0)].into_iter().enumerate() {
+            let id = crate::graph::next_id(graph);
+            let mut fields = new_action("reply").fields;
+            fields.insert("content".into(), content.into());
+            graph.nodes.push(crate::model::graph_node { id, kind: "reply".into(), x: branch.1 + 300.0, y: branch.2 + dy, fields });
+            graph.links.push(crate::model::graph_link { from: branch.0, port: port as u32, to: id });
+        }
+    }
+    vibe.actions.clear();
+    project.commands.push(vibe);
+
     project.events.push(crate::model::event_handler {
         event: "guild_member_add".into(),
         filter: String::new(),

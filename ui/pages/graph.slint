@@ -1,0 +1,499 @@
+// the node graph: a pannable canvas of nodes wired together with bezier links.
+// drag a node by its header, drag the background to pan, click an output port
+// then click another node to connect them.
+
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { theme } from "../theme.slint";
+import { bridge, node_view } from "../bridge.slint";
+import { card, caption, section_title, icon_button, bar_button, empty_state } from "../components.slint";
+import { fields_editor, action_palette } from "../actions_editor.slint";
+
+// node geometry, shared by nodes and wires (in canvas units = logical px)
+global geo {
+    out property <float> width: 220;
+    out property <float> header: 30;
+    pure public function height(outputs: int) -> float {
+        return outputs > 1 ? 104 : 80;
+    }
+    pure public function in_y() -> float {
+        return 44;
+    }
+    pure public function out_y(outputs: int, port: int) -> float {
+        return outputs > 1 ? 58 + port * 26 : 44;
+    }
+    // smooth horizontal s-curve between two points
+    pure public function wire(x1: float, y1: float, x2: float, y2: float) -> string {
+        return "M \{x1} \{y1} C \{x1 + max(50, abs(x2 - x1) / 2)} \{y1} \{x2 - max(50, abs(x2 - x1) / 2)} \{y2} \{x2} \{y2}";
+    }
+}
+
+// a port: a dot centered on the card's edge, with a generous hit area inside the card
+// (clicks outside a parent's bounds don't reach it)
+component port inherits Rectangle {
+    in property <color> tint;
+    in property <bool> filled;
+    in property <bool> right_side;
+    callback clicked;
+    width: 28px;
+    height: 28px;
+    touch := TouchArea {
+        mouse-cursor: crosshair;
+        clicked => { root.clicked(); }
+    }
+    Rectangle {
+        x: root.right_side ? root.width - 7px : -7px;
+        y: (root.height - self.height) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: root.filled || touch.has-hover ? root.tint : theme.card;
+        border-width: 2px;
+        border-color: root.tint;
+    }
+}
+
+component node_card inherits Rectangle {
+    in property <node_view> node;
+    in property <int> index;
+    in property <bool> selected;
+    in property <bool> connect_target;
+    callback picked();
+    callback dragged(float, float);
+    callback dropped(float, float);
+    callback start_connect(int);
+
+    x: node.x * 1px;
+    y: node.y * 1px;
+    width: geo.width * 1px;
+    height: geo.height(node.outputs) * 1px;
+    border-radius: theme.radius;
+    background: theme.card;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? theme.accent : root.connect_target && body_touch.has-hover ? theme.accent : theme.stroke_strong;
+    drop-shadow-blur: root.selected ? 16px : 8px;
+    drop-shadow-offset-y: 2px;
+    drop-shadow-color: theme.dark ? #00000080 : #00000022;
+    accessible-role: button;
+    accessible-label: node.title;
+
+    body_touch := TouchArea {
+        clicked => { root.picked(); }
+    }
+
+    // colored header doubles as the drag handle
+    Rectangle {
+        y: 0;
+        height: geo.header * 1px;
+        border-top-left-radius: theme.radius;
+        border-top-right-radius: theme.radius;
+        background: root.node.tint.with-alpha(theme.dark ? 0.28 : 0.18);
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 8px;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 4px;
+                background: root.node.tint;
+            }
+            Text {
+                text: root.node.title;
+                color: theme.text;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        drag := TouchArea {
+            mouse-cursor: drag.pressed ? grabbing : grab;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    root.picked();
+                }
+                if event.kind == PointerEventKind.up {
+                    root.dropped(root.node.x, root.node.y);
+                }
+            }
+            moved => {
+                // mouse-x is relative to this (moving) handle, so step from the current spot
+                root.dragged(root.node.x + (self.mouse-x - self.pressed-x) / 1px, root.node.y + (self.mouse-y - self.pressed-y) / 1px);
+            }
+        }
+    }
+
+    Text {
+        x: 12px;
+        y: (geo.header + 8) * 1px;
+        width: parent.width - 24px;
+        height: 36px;
+        text: root.node.summary;
+        color: theme.text_secondary;
+        font-size: theme.caption;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+
+    if root.node.has_input: port {
+        x: 0;
+        y: (geo.in_y() - 14) * 1px;
+        tint: theme.text_tertiary;
+        filled: root.connect_target;
+        clicked => { root.picked(); }
+    }
+
+    for p in root.node.outputs: Rectangle {
+        x: parent.width - 28px;
+        y: (geo.out_y(root.node.outputs, p) - 14) * 1px;
+        width: 28px;
+        height: 28px;
+        if root.node.outputs > 1: Text {
+            x: -self.preferred-width + 4px;
+            text: p == 0 ? root.node.label0 : root.node.label1;
+            color: p == 0 ? theme.success : theme.danger;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        port {
+            right_side: true;
+            tint: root.node.outputs > 1 ? (p == 0 ? theme.success : theme.danger) : root.node.tint;
+            filled: bridge.connecting && bridge.connect_from == root.index && bridge.connect_port == p;
+            clicked => { root.start_connect(p); }
+        }
+    }
+}
+
+component graph_canvas inherits Rectangle {
+    clip: true;
+    background: theme.canvas;
+
+    property <float> start_pan_x;
+    property <float> start_pan_y;
+    property <float> mouse_x;
+    property <float> mouse_y;
+
+    init => {
+        bridge.canvas_width = self.width / 1px;
+        bridge.canvas_height = self.height / 1px;
+    }
+    changed width => { bridge.canvas_width = self.width / 1px; }
+    changed height => { bridge.canvas_height = self.height / 1px; }
+
+    // dotted grid that moves with the view
+    Image {
+        x: (mod(bridge.pan_x, 24) - 24) * 1px;
+        y: (mod(bridge.pan_y, 24) - 24) * 1px;
+        width: parent.width + 48px;
+        height: parent.height + 48px;
+        source: @image-url("../icons/grid_dot.svg");
+        horizontal-tiling: repeat;
+        vertical-tiling: repeat;
+        colorize: theme.canvas_dot;
+    }
+
+    // background: pan + deselect
+    pan := TouchArea {
+        mouse-cursor: self.pressed ? grabbing : default;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.start_pan_x = bridge.pan_x;
+                root.start_pan_y = bridge.pan_y;
+                keys.focus();
+            }
+        }
+        moved => {
+            bridge.pan_x = root.start_pan_x + (self.mouse-x - self.pressed-x) / 1px;
+            bridge.pan_y = root.start_pan_y + (self.mouse-y - self.pressed-y) / 1px;
+        }
+        clicked => {
+            if (self.mouse-x - self.pressed-x) / 1px == 0 && (self.mouse-y - self.pressed-y) / 1px == 0 {
+                bridge.select_node(-1);
+            }
+        }
+        scroll-event(event) => {
+            bridge.zoom_by(event.delta-y > 0 ? 1.1 : 1 / 1.1, self.mouse-x / 1px, self.mouse-y / 1px);
+            accept
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                bridge.connecting = false;
+                return accept;
+            }
+            if event.text == Key.Delete && bridge.selected_node >= 0 {
+                bridge.delete_node();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    // the world: nodes and wires in canvas units, panned and zoomed as one
+    world := Rectangle {
+        x: bridge.pan_x * 1px;
+        y: bridge.pan_y * 1px;
+        width: root.width / bridge.zoom;
+        height: root.height / bridge.zoom;
+        transform-origin: { x: 0, y: 0 };
+        transform-scale: bridge.zoom;
+
+        for l in bridge.links: Path {
+            x: -4000px;
+            y: -4000px;
+            width: 8000px;
+            height: 8000px;
+            viewbox-x: -4000;
+            viewbox-y: -4000;
+            viewbox-width: 8000;
+            viewbox-height: 8000;
+            stroke-width: 2.5px;
+            stroke: bridge.nodes[l.from].outputs > 1 ? (l.port == 0 ? theme.success : theme.danger) : bridge.nodes[l.from].tint;
+            commands: geo.wire(
+                bridge.nodes[l.from].x + geo.width,
+                bridge.nodes[l.from].y + geo.out_y(bridge.nodes[l.from].outputs, l.port),
+                bridge.nodes[l.to].x,
+                bridge.nodes[l.to].y + geo.in_y());
+        }
+
+        for n[i] in bridge.nodes: node_card {
+            node: n;
+            index: i;
+            selected: i == bridge.selected_node;
+            connect_target: bridge.connecting && n.has_input && i != bridge.connect_from;
+            picked => {
+                keys.focus();
+                bridge.select_node(i);
+            }
+            dragged(x, y) => {
+                n.x = x;
+                n.y = y;
+            }
+            dropped(x, y) => { bridge.node_moved(i, x, y); }
+            start_connect(port) => {
+                bridge.connect_from = i;
+                bridge.connect_port = port;
+                bridge.connecting = true;
+                root.mouse_x = bridge.pan_x + (n.x + geo.width) * bridge.zoom;
+                root.mouse_y = bridge.pan_y + geo.out_y(n.outputs, port) * bridge.zoom + n.y * bridge.zoom;
+            }
+        }
+    }
+
+    // the wire being drawn while connecting (screen space)
+    if bridge.connecting && bridge.connect_from >= 0: Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        stroke-width: 2.5px;
+        stroke: theme.accent;
+        commands: geo.wire(
+            bridge.pan_x + (bridge.nodes[bridge.connect_from].x + geo.width) * bridge.zoom,
+            bridge.pan_y + (bridge.nodes[bridge.connect_from].y + geo.out_y(bridge.nodes[bridge.connect_from].outputs, bridge.connect_port)) * bridge.zoom,
+            root.mouse_x,
+            root.mouse_y);
+    }
+
+    // while connecting, a transparent layer catches the next click and follows the mouse
+    if bridge.connecting: TouchArea {
+        mouse-cursor: crosshair;
+        moved => {
+            root.mouse_x = self.mouse-x / 1px;
+            root.mouse_y = self.mouse-y / 1px;
+        }
+        pointer-event(event) => {
+            root.mouse_x = self.mouse-x / 1px;
+            root.mouse_y = self.mouse-y / 1px;
+        }
+        clicked => {
+            bridge.finish_connect((self.mouse-x / 1px - bridge.pan_x) / bridge.zoom, (self.mouse-y / 1px - bridge.pan_y) / bridge.zoom);
+        }
+    }
+
+    // zoom controls
+    Rectangle {
+        x: parent.width - self.width - 12px;
+        y: parent.height - self.height - 12px;
+        width: zoom_row.preferred-width + 8px;
+        height: 40px;
+        border-radius: theme.radius;
+        background: theme.card;
+        border-width: 1px;
+        border-color: theme.stroke;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: #00000022;
+        zoom_row := HorizontalLayout {
+            padding: 4px;
+            spacing: 2px;
+            icon_button {
+                icon: @image-url("../icons/minus.svg");
+                tooltip: "zoom out";
+                clicked => { bridge.zoom_by(1 / 1.2, root.width / 2px, root.height / 2px); }
+            }
+            Text {
+                text: round(bridge.zoom * 100) + "%";
+                width: 44px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: theme.text_secondary;
+                font-size: theme.caption;
+            }
+            icon_button {
+                icon: @image-url("../icons/plus.svg");
+                tooltip: "zoom in";
+                clicked => { bridge.zoom_by(1.2, root.width / 2px, root.height / 2px); }
+            }
+        }
+    }
+
+    if bridge.connecting: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 12px;
+        width: hint.preferred-width + 24px;
+        height: 30px;
+        border-radius: 15px;
+        background: theme.dark ? #000000b0 : #ffffffe8;
+        border-width: 1px;
+        border-color: theme.stroke;
+        hint := Text {
+            text: "click a node to connect it · esc to cancel";
+            color: theme.text;
+            font-size: theme.caption;
+        }
+    }
+}
+
+export component graph_page inherits VerticalLayout {
+    // command bar
+    HorizontalLayout {
+        padding: 16px;
+        padding-left: 28px;
+        padding-top: 20px;
+        spacing: 8px;
+        Text {
+            text: "node graph";
+            font-size: theme.subtitle;
+            font-weight: 600;
+            color: theme.text;
+            vertical-alignment: center;
+        }
+        Rectangle { width: 8px; }
+        if bridge.graph_commands.length > 0: ComboBox {
+            width: 220px;
+            model: bridge.graph_commands;
+            current-index <=> bridge.graph_command_index;
+            selected => { bridge.graph_select_command(self.current-index); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if bridge.graph_mode_ok: bar_button {
+            icon: @image-url("../icons/plus.svg");
+            text: "add node";
+            accent: true;
+            clicked => {
+                bridge.palette_search("");
+                palette.show();
+            }
+        }
+        if bridge.graph_mode_ok: bar_button {
+            icon: @image-url("../icons/graph.svg");
+            text: "tidy up";
+            clicked => { bridge.tidy_graph(); }
+        }
+        if bridge.graph_mode_ok: bar_button {
+            icon: @image-url("../icons/center.svg");
+            text: "fit";
+            clicked => { bridge.center_view(); }
+        }
+    }
+    palette := action_palette {
+        x: parent.width - self.width - 220px;
+        y: 64px;
+        picked(kind) => { bridge.add_action(kind); }
+    }
+
+    if bridge.graph_commands.length == 0: empty_state {
+        icon: @image-url("../icons/graph.svg");
+        title: "no commands yet";
+        body: "make a command first, then build its logic here as a graph.";
+    }
+
+    if bridge.graph_commands.length > 0 && !bridge.graph_mode_ok: empty_state {
+        icon: @image-url("../icons/graph.svg");
+        title: "/" + bridge.graph_command_name + " uses a list of actions";
+        body: "turn it into a node graph to branch with if / else. its actions become connected nodes.";
+        HorizontalLayout {
+            alignment: center;
+            bar_button {
+                icon: @image-url("../icons/graph.svg");
+                text: "convert to node graph";
+                accent: true;
+                clicked => { bridge.graph_convert(); }
+            }
+        }
+    }
+
+    if bridge.graph_mode_ok: HorizontalLayout {
+        vertical-stretch: 1;
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-bottom: 16px;
+        spacing: 12px;
+
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: theme.radius;
+            border-width: 1px;
+            border-color: theme.stroke;
+            clip: true;
+            graph_canvas {
+                width: 100%;
+                height: 100%;
+            }
+        }
+
+        // properties
+        card {
+            width: 300px;
+            ScrollView {
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+                    alignment: start;
+                    if bridge.selected_node < 0: VerticalLayout {
+                        spacing: 8px;
+                        section_title { text: "how it works"; }
+                        caption { text: "the command starts at the start node and follows the wires."; }
+                        caption { text: "• drag a node by its colored header\n• drag the background to move around\n• click a port on the right of a node, then click the node it leads to\n• if / else nodes have a true and a false path\n• select a node and press delete to remove it"; }
+                    }
+                    if bridge.selected_node >= 0 && bridge.nodes[bridge.selected_node].kind == "start": VerticalLayout {
+                        spacing: 8px;
+                        section_title { text: "start"; }
+                        caption { text: "runs when someone uses /" + bridge.graph_command_name + ". connect its port to the first step."; }
+                    }
+                    if bridge.selected_node >= 0 && bridge.nodes[bridge.selected_node].kind != "start": fields_editor { }
+                    if bridge.selected_node >= 0: HorizontalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        bar_button {
+                            icon: @image-url("../icons/link_off.svg");
+                            text: "disconnect";
+                            clicked => { bridge.disconnect_node(); }
+                        }
+                        if bridge.nodes[bridge.selected_node].kind != "start": bar_button {
+                            icon: @image-url("../icons/trash.svg");
+                            text: "delete";
+                            clicked => { bridge.delete_node(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

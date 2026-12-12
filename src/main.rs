@@ -11,6 +11,7 @@ mod editor;
 mod events;
 mod export;
 mod graph;
+mod graph_page;
 mod home;
 mod model;
 mod sample;
@@ -136,7 +137,8 @@ fn main() -> Result<(), slint::PlatformError> {
             events::after_action_change(c);
         })
     };
-    editor::wire(&c, after_action_change, Rc::new(|_, _| {}), Rc::new(|_, _, _| {}));
+    editor::wire(&c, after_action_change, Rc::new(graph_page::add_node), Rc::new(graph_page::node_field_edited));
+    graph_page::wire(&c);
 
     ui.global::<bridge>().on_page_changed({
         let c = c.clone();
@@ -145,6 +147,22 @@ fn main() -> Result<(), slint::PlatformError> {
                 let mut sel = c.sel.borrow_mut();
                 sel.page = page.to_string();
                 sel.action = None;
+                sel.node = None;
+            }
+            match page.as_str() {
+                "commands" => {
+                    commands::push_list(&c);
+                    commands::push_detail(&c);
+                }
+                "events" => {
+                    events::push_list(&c);
+                    events::push_detail(&c);
+                }
+                "graph" => {
+                    graph_page::push(&c);
+                    graph_page::center_soon(&c);
+                }
+                _ => {}
             }
             editor::push_actions(&c);
             editor::push_palette(&c, "");

@@ -50,6 +50,25 @@ export struct event_row {
     count: int,
 }
 
+export struct node_view {
+    kind: string,
+    title: string,
+    summary: string,
+    x: float,
+    y: float,
+    tint: color,
+    has_input: bool,
+    outputs: int,
+    label0: string,
+    label1: string,
+}
+
+export struct link_view {
+    from: int,
+    port: int,
+    to: int,
+}
+
 export global bridge {
     // shell
     in-out property <string> page: "home";
@@ -122,6 +141,34 @@ export global bridge {
     callback move_action(int, int /* delta */);
     callback field_edited(int, string);
     callback palette_search(string);
+
+    // node graph page
+    in property <[string]> graph_commands;
+    in-out property <int> graph_command_index: -1;
+    in property <bool> graph_mode_ok;
+    in property <string> graph_command_name;
+    in property <[node_view]> nodes;
+    in property <[link_view]> links;
+    in property <int> selected_node: -1;
+    in-out property <float> pan_x: 0;
+    in-out property <float> pan_y: 0;
+    in-out property <float> zoom: 1;
+    in-out property <float> canvas_width: 800;
+    in-out property <float> canvas_height: 600;
+    in-out property <bool> connecting;
+    in-out property <int> connect_from: -1;
+    in-out property <int> connect_port: 0;
+
+    callback graph_select_command(int);
+    callback graph_convert();
+    callback select_node(int);
+    callback node_moved(int, float, float);
+    callback finish_connect(float /* canvas x */, float /* canvas y */);
+    callback delete_node();
+    callback disconnect_node();
+    callback center_view();
+    callback zoom_by(float /* factor */, float /* around x */, float /* around y */);
+    callback tidy_graph();
 
     // events page
     in property <[event_row]> events;
