@@ -1,0 +1,211 @@
+import { ScrollView, LineEdit, Button } from "std-widgets.slint";
+import { theme } from "../theme.slint";
+import { bridge } from "../bridge.slint";
+import { card, page_header, section_title, caption, bar_button } from "../components.slint";
+
+component stat_card inherits card {
+    in property <string> label;
+    in property <int> value;
+    in property <image> icon;
+    in property <string> target;
+
+    height: 96px;
+    preferred-width: 100px;
+    horizontal-stretch: 1;
+    background: touch.has-hover ? theme.card_hover : theme.card;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { touch.clicked(); }
+
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 14px;
+        Rectangle {
+            width: 40px;
+            height: 40px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 20px;
+            background: theme.accent_soft;
+            Image {
+                source: root.icon;
+                width: 18px;
+                colorize: theme.accent;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: root.value;
+                font-size: theme.title;
+                font-weight: 600;
+                color: theme.text;
+            }
+            Text {
+                text: root.label;
+                color: theme.text_secondary;
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { bridge.page = root.target; }
+    }
+}
+
+component step inherits HorizontalLayout {
+    in property <int> number;
+    in property <string> title;
+    in property <string> body;
+    spacing: 14px;
+    Rectangle {
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: theme.accent;
+        Text {
+            text: root.number;
+            color: theme.on_accent;
+            font-weight: 600;
+        }
+    }
+    VerticalLayout {
+        spacing: 2px;
+        Text {
+            text: root.title;
+            color: theme.text;
+            font-weight: 600;
+        }
+        caption {
+            text: root.body;
+        }
+    }
+}
+
+export component home_page inherits ScrollView {
+    VerticalLayout {
+        padding: 36px;
+        padding-top: 28px;
+        spacing: 20px;
+        alignment: start;
+
+        page_header {
+            title: "home";
+            subtitle: "build discord bots out of actions and nodes, then export them as a sol project.";
+        }
+
+        // project details + file actions
+        card {
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                section_title { text: "project"; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+                        caption { text: "name"; }
+                        LineEdit {
+                            text: bridge.project_name;
+                            placeholder-text: "my bot";
+                            edited(text) => { bridge.project_name_edited(text); }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        horizontal-stretch: 2;
+                        caption { text: "description"; }
+                        LineEdit {
+                            text: bridge.project_description;
+                            placeholder-text: "what does your bot do?";
+                            edited(text) => { bridge.project_description_edited(text); }
+                        }
+                    }
+                }
+                caption {
+                    text: bridge.project_path == "" ? "not saved yet" : "saved at " + bridge.project_path;
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    bar_button {
+                        icon: @image-url("../icons/file_new.svg");
+                        text: "new";
+                        clicked => { bridge.new_project(); }
+                    }
+                    bar_button {
+                        icon: @image-url("../icons/folder.svg");
+                        text: "open";
+                        clicked => { bridge.open_project(); }
+                    }
+                    bar_button {
+                        icon: @image-url("../icons/save.svg");
+                        text: "save";
+                        clicked => { bridge.save_project(); }
+                    }
+                    bar_button {
+                        icon: @image-url("../icons/save.svg");
+                        text: "save as";
+                        clicked => { bridge.save_project_as(); }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+            stat_card {
+                label: "commands";
+                value: bridge.command_count;
+                icon: @image-url("../icons/commands.svg");
+                target: "commands";
+            }
+            stat_card {
+                label: "events";
+                value: bridge.event_count;
+                icon: @image-url("../icons/events.svg");
+                target: "events";
+            }
+            stat_card {
+                label: "graph nodes";
+                value: bridge.node_count;
+                icon: @image-url("../icons/graph.svg");
+                target: "graph";
+            }
+            stat_card {
+                label: "scripts";
+                value: bridge.script_count;
+                icon: @image-url("../icons/scripts.svg");
+                target: "scripts";
+            }
+        }
+
+        card {
+            VerticalLayout {
+                padding: 20px;
+                spacing: 16px;
+                section_title { text: "getting started"; }
+                step {
+                    number: 1;
+                    title: "add a command";
+                    body: "on the commands page, give it a name and stack up actions like \"reply\", \"add role\" or \"wait\".";
+                }
+                step {
+                    number: 2;
+                    title: "wire up logic visually";
+                    body: "switch a command to node graph mode to branch, loop in randomness and chain actions as nodes.";
+                }
+                step {
+                    number: 3;
+                    title: "bring your own javascript";
+                    body: "import .js files on the scripts page: call them from actions, or drop in whole custom commands.";
+                }
+                step {
+                    number: 4;
+                    title: "export and run";
+                    body: "point run bot at a sol project folder, paste your token and hit start. the code it writes is plain typescript.";
+                }
+            }
+        }
+    }
+}

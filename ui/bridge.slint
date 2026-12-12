@@ -1,0 +1,27 @@
+// the bridge between the ui and the rust side: shared state and callbacks.
+// rust owns the project; slint shows models that rust keeps in sync.
+
+export global bridge {
+    // shell
+    in-out property <string> page: "home";
+    in-out property <bool> nav_compact: false;
+    in property <bool> dirty: false;
+    in property <string> status: "";
+
+    // project
+    in property <string> project_name: "untitled";
+    in property <string> project_description;
+    in property <string> project_path;
+    in property <int> command_count;
+    in property <int> event_count;
+    in property <int> node_count;
+    in property <int> script_count;
+
+    callback new_project();
+    callback open_project();
+    callback save_project();
+    callback save_project_as();
+    callback project_name_edited(string);
+    callback project_description_edited(string);
+    callback page_changed(string);
+}

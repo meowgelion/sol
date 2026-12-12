@@ -4,15 +4,10 @@
 import { theme } from "theme.slint";
 import { nav_pane, nav_entry } from "nav.slint";
 import { empty_state } from "components.slint";
+import { bridge } from "bridge.slint";
+import { home_page } from "pages/home.slint";
 
-export { theme }
-
-export global bridge {
-    in-out property <string> page: "home";
-    in-out property <bool> nav_compact: false;
-    in property <string> project_name: "untitled";
-    in property <bool> dirty: false;
-}
+export { theme, bridge }
 
 export component app_window inherits Window {
     title: "sol ui — " + bridge.project_name + (bridge.dirty ? " •" : "");
@@ -23,6 +18,10 @@ export component app_window inherits Window {
     min-height: 600px;
     background: theme.base;
     default-font-size: theme.body;
+
+    // let rust know when the page changes, whoever changed it
+    property <string> current_page: bridge.page;
+    changed current_page => { bridge.page_changed(self.current_page); }
 
     HorizontalLayout {
         nav_pane {
@@ -50,7 +49,8 @@ export component app_window inherits Window {
             border-width: 1px;
             border-color: theme.stroke;
 
-            empty_state {
+            if bridge.page == "home": home_page { }
+            if bridge.page != "home": empty_state {
                 icon: @image-url("icons/logo.svg");
                 title: bridge.page;
                 body: "coming soon";
