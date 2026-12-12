@@ -88,8 +88,15 @@ jobs:
         with:
           node-version: 22
 
+      # sol is a sha-256 repo too: init + fetch instead of clone
       - name: get sol
-        run: git clone -q --depth 1 https://github.com/meowgelion/sol "$RUNNER_TEMP/sol"
+        run: |
+          git init -q --object-format=sha256 "$RUNNER_TEMP/sol"
+          cd "$RUNNER_TEMP/sol"
+          git remote add origin https://github.com/meowgelion/sol
+          git fetch -q --depth 1 origin main
+          git checkout -q -B main FETCH_HEAD
+          git log -1 --oneline
 
       - name: export the example project
         run: cargo run -q -- --export --example "$RUNNER_TEMP/sol"

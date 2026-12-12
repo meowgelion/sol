@@ -242,6 +242,28 @@ fn take_continuation(id: u64) -> Option<continuation> {
     })
 }
 
+fn args(items: &[&str]) -> Vec<String> {
+    items.iter().map(|item| item.to_string()).collect()
+}
+
+/// run commands one after another, stopping at the first failure
+fn run_steps(
+    c: &ctx,
+    run: &Rc<RefCell<run_state>>,
+    mut steps: Vec<(String, Vec<String>, PathBuf)>,
+    label: &'static str,
+    done: continuation,
+) {
+    if steps.is_empty() {
+        done();
+        return;
+    }
+    let (program, step_args, cwd) = steps.remove(0);
+    let (c2, run2) = (c.clone(), run.clone());
+    let step_args: Vec<&str> = step_args.iter().map(String::as_str).collect();
+    run_tool(c, run, &program, &step_args, &cwd, label, false, Some(Box::new(move || run_steps(&c2, &run2, steps, label, done))));
+}
+
 fn install_then(c: &ctx, run: &Rc<RefCell<run_state>>, then: Option<continuation>) {
     let Some(path) = folder(c) else { return };
     run_tool(c, run, "npm", &["install"], &path, "installing", false, then);
@@ -302,21 +324,26 @@ pub fn wire(c: &ctx) {
                 return;
             }
             let target_text = target.display().to_string();
-            let (c2, run2, target2) = (c.clone(), run.clone(), target_text.clone());
-            run_tool(
+            // sol is a sha-256 repository, which some git versions can't `git clone`
+            // from github; init + fetch works everywhere
+            let steps: Vec<(String, Vec<String>, PathBuf)> = vec![
+                ("git".into(), args(&["init", "-q", "--object-format=sha256", &target_text]), parent.clone()),
+                ("git".into(), args(&["remote", "add", "origin", sol_repo]), target.clone()),
+                ("git".into(), args(&["fetch", "--depth", "1", "origin", "main"]), target.clone()),
+                ("git".into(), args(&["checkout", "-q", "-B", "main", "FETCH_HEAD"]), target.clone()),
+            ];
+            let (c2, run2) = (c.clone(), run.clone());
+            run_steps(
                 &c,
                 &run,
-                "git",
-                &["clone", "--depth", "1", sol_repo, &target_text],
-                &parent,
+                steps,
                 "downloading",
-                false,
-                Some(Box::new(move || {
-                    c2.st.borrow_mut().project.sol_folder = target2;
+                Box::new(move || {
+                    c2.st.borrow_mut().project.sol_folder = target_text;
                     push(&c2);
                     c2.dirty();
                     install_then(&c2, &run2, None);
-                })),
+                }),
             );
         }
     });
