@@ -139,6 +139,19 @@ pub fn example_project() -> project {
         ..Default::default()
     });
 
+    // folders just group the list
+    project.folders = vec![
+        crate::model::folder { name: "fun".into(), collapsed: false },
+        crate::model::folder { name: "moderation".into(), collapsed: false },
+    ];
+    for command in &mut project.commands {
+        command.folder = match command.name.as_str() {
+            "hello" | "coin_flip" | "vibe_check" | "dice" => "fun".into(),
+            "warn" => "moderation".into(),
+            _ => String::new(),
+        };
+    }
+
     project.events.push(crate::model::event_handler {
         event: "guild_member_add".into(),
         filter: String::new(),

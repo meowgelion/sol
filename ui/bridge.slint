@@ -1,11 +1,18 @@
 // the bridge between the ui and the rust side: shared state and callbacks.
 // rust owns the project; slint shows models that rust keeps in sync.
 
+// a row in the command list: a folder header or a command
 export struct command_row {
+    kind: string, // "folder" | "command"
     name: string,
     description: string,
     mode: string,
     valid: bool,
+    command_index: int,
+    folder_index: int,
+    collapsed: bool,
+    count: int,
+    indented: bool,
 }
 
 export struct option_row {
@@ -122,6 +129,22 @@ export global bridge {
     in property <[option_row]> options;
     in-out property <string> command_tab: "edit";
     in property <string> code_preview;
+
+    // folders + drag and drop in the command list
+    in property <[string]> folder_choices;
+    in-out property <int> cmd_folder_index;
+    in-out property <int> renaming_folder: -1;
+    in-out property <int> dragging_command: -1;
+    in-out property <float> drag_pointer_y;
+    in property <int> drop_row: -1;
+    in property <string> drop_mode;
+    callback add_folder();
+    callback rename_folder(int, string);
+    callback delete_folder(int);
+    callback toggle_folder(int);
+    callback command_folder_changed(int);
+    callback drag_over(float /* content y */);
+    callback drag_drop(int /* command */, float /* content y */);
 
     callback select_command(int);
     callback add_command();

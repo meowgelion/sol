@@ -1,6 +1,6 @@
 import { ScrollView, LineEdit, TextEdit, Switch, ComboBox, CheckBox, ListView, Button } from "std-widgets.slint";
 import { theme } from "../theme.slint";
-import { bridge } from "../bridge.slint";
+import { bridge, command_row } from "../bridge.slint";
 import { card, caption, section_title, icon_button, bar_button, empty_state, list_row, selector_bar, labeled, badge } from "../components.slint";
 import { actions_editor } from "../actions_editor.slint";
 
@@ -48,6 +48,194 @@ component option_editor inherits Rectangle {
     }
 }
 
+// a folder header in the command list. click to collapse, double click to rename,
+// drop commands on it to move them in.
+component folder_item inherits Rectangle {
+    in property <command_row> entry;
+    in property <bool> drop_target;
+    callback toggled();
+
+    height: 36px;
+    border-radius: theme.radius_small;
+    background: root.drop_target ? theme.accent_soft : touch.has-hover ? theme.subtle_pressed : transparent;
+    border-width: root.drop_target ? 1px : 0px;
+    border-color: theme.accent;
+    accessible-role: button;
+    accessible-label: "folder " + entry.name;
+    accessible-expandable: true;
+    accessible-expanded: !entry.collapsed;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+        double-clicked => { bridge.renaming_folder = root.entry.folder_index; }
+    }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 6px;
+        Image {
+            source: root.entry.collapsed ? @image-url("../icons/chevron_right.svg") : @image-url("../icons/chevron_down.svg");
+            width: 14px;
+            colorize: theme.text_tertiary;
+            vertical-alignment: center;
+        }
+        Image {
+            source: @image-url("../icons/folder.svg");
+            width: 16px;
+            colorize: theme.text_secondary;
+            vertical-alignment: center;
+        }
+        if bridge.renaming_folder != root.entry.folder_index: Text {
+            text: root.entry.name;
+            color: theme.text;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if bridge.renaming_folder == root.entry.folder_index: name_edit := LineEdit {
+            text: root.entry.name;
+            horizontal-stretch: 1;
+            init => {
+                self.focus();
+                self.select-all();
+            }
+            accepted(value) => { bridge.rename_folder(root.entry.folder_index, value); }
+            changed has-focus => {
+                if !self.has-focus && bridge.renaming_folder == root.entry.folder_index {
+                    bridge.rename_folder(root.entry.folder_index, self.text);
+                }
+            }
+        }
+        if bridge.renaming_folder != root.entry.folder_index && !touch.has-hover: Text {
+            text: root.entry.count;
+            color: theme.text_tertiary;
+            font-size: theme.caption;
+            vertical-alignment: center;
+        }
+        if bridge.renaming_folder != root.entry.folder_index && touch.has-hover: HorizontalLayout {
+            alignment: center;
+            icon_button {
+                icon: @image-url("../icons/rename.svg");
+                tooltip: "rename";
+                size: 26px;
+                clicked => { bridge.renaming_folder = root.entry.folder_index; }
+            }
+            icon_button {
+                icon: @image-url("../icons/trash.svg");
+                tooltip: "delete folder (keeps its commands)";
+                size: 26px;
+                danger: true;
+                clicked => { bridge.delete_folder(root.entry.folder_index); }
+            }
+        }
+    }
+}
+
+// a command in the list. press and drag it onto a folder (or between
+// commands) to move it.
+component command_item inherits Rectangle {
+    in property <command_row> entry;
+    in property <bool> selected;
+    in property <string> drop_line; // "", "above", "below"
+    // where the list's content starts, in window coordinates
+    in property <length> content_origin_y;
+    callback clicked();
+
+    property <bool> dragging;
+    height: 56px;
+    accessible-role: list-item;
+    accessible-label: "/" + entry.name;
+    accessible-item-selected: selected;
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        x: root.entry.indented ? 14px : 0px;
+        width: parent.width - self.x;
+        border-radius: theme.radius_small;
+        background: root.selected ? theme.subtle_hover : touch.has-hover ? theme.subtle_pressed : transparent;
+        opacity: root.dragging ? 0.4 : 1;
+
+        if root.selected: Rectangle {
+            x: 0;
+            width: 3px;
+            height: 18px;
+            border-radius: 2px;
+            background: theme.accent;
+        }
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 10px;
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text {
+                    text: "/" + root.entry.name;
+                    color: theme.text;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.entry.description;
+                    color: theme.text_secondary;
+                    font-size: theme.caption;
+                    overflow: elide;
+                }
+            }
+            if !root.entry.valid || root.entry.mode != "actions": VerticalLayout {
+                alignment: center;
+                badge {
+                    text: root.entry.valid ? root.entry.mode : "fix me";
+                    tint: root.entry.valid ? theme.accent : theme.danger;
+                }
+            }
+        }
+    }
+
+    // insertion line while something is dragged over this row
+    if root.drop_line != "": Rectangle {
+        x: root.entry.indented ? 14px : 0px;
+        y: root.drop_line == "above" ? -1px : root.height - 1px;
+        width: parent.width - self.x;
+        height: 2px;
+        border-radius: 1px;
+        background: theme.accent;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.dragging ? grabbing : pointer;
+        clicked => {
+            if !root.dragging {
+                root.clicked();
+            }
+        }
+        moved => {
+            if !root.dragging && (abs(self.mouse-y - self.pressed-y) > 6px || abs(self.mouse-x - self.pressed-x) > 6px) {
+                root.dragging = true;
+                bridge.dragging_command = root.entry.command_index;
+            }
+            if root.dragging {
+                bridge.drag_pointer_y = (root.absolute-position.y + self.mouse-y - root.content_origin_y) / 1px;
+                bridge.drag_over(bridge.drag_pointer_y);
+            }
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.up && root.dragging {
+                bridge.drag_drop(root.entry.command_index, bridge.drag_pointer_y);
+                root.dragging = false;
+                bridge.dragging_command = -1;
+            }
+            if event.kind == PointerEventKind.cancel {
+                root.dragging = false;
+                bridge.dragging_command = -1;
+            }
+        }
+    }
+}
+
 component command_details inherits VerticalLayout {
     spacing: 16px;
 
@@ -75,6 +263,15 @@ component command_details inherits VerticalLayout {
                         text: bridge.cmd_category;
                         placeholder-text: "fun";
                         edited(value) => { bridge.command_text_edited("category", value); }
+                    }
+                }
+                labeled {
+                    text: "folder";
+                    horizontal-stretch: 1;
+                    ComboBox {
+                        model: bridge.folder_choices;
+                        current-index <=> bridge.cmd_folder_index;
+                        selected => { bridge.command_folder_changed(self.current-index); }
                     }
                 }
             }
@@ -212,19 +409,50 @@ export component commands_page inherits HorizontalLayout {
                     horizontal-stretch: 1;
                 }
                 icon_button {
+                    icon: @image-url("../icons/folder_add.svg");
+                    tooltip: "new folder";
+                    clicked => { bridge.add_folder(); }
+                }
+                icon_button {
                     icon: @image-url("../icons/plus.svg");
                     tooltip: "new command";
                     clicked => { bridge.add_command(); }
                 }
             }
-            ListView {
-                for c[i] in bridge.commands: list_row {
-                    title: "/" + c.name;
-                    subtitle: c.description;
-                    tag: c.valid ? (c.mode == "actions" ? "" : c.mode) : "fix me";
-                    tag_tint: c.valid ? theme.accent : theme.danger;
-                    selected: i == bridge.selected_command;
-                    clicked => { bridge.select_command(i); }
+            list := ListView {
+                for c[i] in bridge.commands: Rectangle {
+                    height: c.kind == "folder" ? 36px : 56px;
+                    if c.kind == "folder": folder_item {
+                        entry: c;
+                        drop_target: bridge.dragging_command >= 0 && bridge.drop_row == i && bridge.drop_mode == "into";
+                        toggled => { bridge.toggle_folder(c.folder_index); }
+                    }
+                    if c.kind == "command": command_item {
+                        entry: c;
+                        selected: c.command_index == bridge.selected_command;
+                        drop_line: bridge.dragging_command >= 0 && bridge.dragging_command != c.command_index && bridge.drop_row == i
+                            && (bridge.drop_mode == "above" || bridge.drop_mode == "below") ? bridge.drop_mode : "";
+                        content_origin_y: list.absolute-position.y + list.content-y;
+                        clicked => { bridge.select_command(c.command_index); }
+                    }
+                }
+            }
+            if bridge.commands.length > 0 && bridge.dragging_command < 0: Text {
+                text: "drag commands onto a folder to group them";
+                color: theme.text_tertiary;
+                font-size: 11px;
+                horizontal-alignment: center;
+            }
+            if bridge.dragging_command >= 0: Rectangle {
+                height: 28px;
+                border-radius: theme.radius_small;
+                border-width: 1px;
+                border-color: bridge.drop_mode == "end" ? theme.accent : theme.stroke;
+                background: bridge.drop_mode == "end" ? theme.accent_soft : transparent;
+                Text {
+                    text: "drop below the list to take it out of a folder";
+                    color: theme.text_tertiary;
+                    font-size: 11px;
                 }
             }
         }

@@ -10,6 +10,7 @@ mod config;
 mod editor;
 mod events;
 mod export;
+mod folders;
 mod graph;
 mod graph_page;
 mod home;

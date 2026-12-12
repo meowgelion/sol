@@ -24,6 +24,9 @@ pub struct project {
     /// server to register commands in while developing (written to .env on export)
     #[serde(default)]
     pub dev_guild_id: String,
+    /// folders for grouping commands in the list (purely organizational)
+    #[serde(default)]
+    pub folders: Vec<folder>,
     #[serde(default)]
     pub commands: Vec<command>,
     #[serde(default)]
@@ -40,11 +43,19 @@ impl Default for project {
             description: String::new(),
             sol_folder: String::new(),
             dev_guild_id: String::new(),
+            folders: Vec::new(),
             commands: Vec::new(),
             events: Vec::new(),
             scripts: Vec::new(),
         }
     }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct folder {
+    pub name: String,
+    #[serde(default)]
+    pub collapsed: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -96,6 +107,9 @@ pub struct command {
     /// module script used when mode is "script"
     #[serde(default)]
     pub script: String,
+    /// folder this command sits in, by name ("" = not in a folder)
+    #[serde(default)]
+    pub folder: String,
 }
 
 pub const option_kinds: [&str; 8] = ["string", "integer", "number", "boolean", "user", "channel", "role", "attachment"];
