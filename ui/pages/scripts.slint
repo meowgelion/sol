@@ -1,0 +1,128 @@
+import { LineEdit, TextEdit, ComboBox, ListView } from "std-widgets.slint";
+import { theme } from "../theme.slint";
+import { bridge } from "../bridge.slint";
+import { card, caption, icon_button, bar_button, empty_state, list_row, labeled } from "../components.slint";
+
+export component scripts_page inherits HorizontalLayout {
+    Rectangle {
+        width: 280px;
+        VerticalLayout {
+            padding: 16px;
+            padding-top: 28px;
+            spacing: 8px;
+            HorizontalLayout {
+                padding-left: 8px;
+                Text {
+                    text: "scripts";
+                    font-size: theme.subtitle;
+                    font-weight: 600;
+                    color: theme.text;
+                    horizontal-stretch: 1;
+                }
+                icon_button {
+                    icon: @image-url("../icons/import.svg");
+                    tooltip: "import .js files";
+                    clicked => { bridge.import_script(); }
+                }
+                icon_button {
+                    icon: @image-url("../icons/plus.svg");
+                    tooltip: "new script";
+                    clicked => { bridge.new_script(); }
+                }
+            }
+            ListView {
+                for sc[i] in bridge.scripts: list_row {
+                    title: sc.name + ".js";
+                    subtitle: sc.lines + " lines";
+                    tag: sc.role;
+                    tag_tint: sc.role == "command" ? theme.accent : #ff6b9a;
+                    selected: i == bridge.selected_script;
+                    clicked => { bridge.select_script(i); }
+                }
+            }
+        }
+    }
+    Rectangle {
+        width: 1px;
+        background: theme.stroke;
+    }
+
+    if bridge.selected_script < 0: empty_state {
+        icon: @image-url("../icons/scripts.svg");
+        title: "bring your own javascript";
+        body: "modules export functions that actions and nodes can call. command scripts are full sol commands written by hand.";
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            bar_button {
+                icon: @image-url("../icons/import.svg");
+                text: "import .js";
+                clicked => { bridge.import_script(); }
+            }
+            bar_button {
+                icon: @image-url("../icons/plus.svg");
+                text: "new script";
+                accent: true;
+                clicked => { bridge.new_script(); }
+            }
+        }
+    }
+
+    if bridge.selected_script >= 0: VerticalLayout {
+        horizontal-stretch: 1;
+        padding: 28px;
+        spacing: 16px;
+        HorizontalLayout {
+            Text {
+                text: bridge.sc_name + ".js";
+                font-size: theme.title;
+                font-weight: 600;
+                color: theme.text;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            icon_button {
+                icon: @image-url("../icons/trash.svg");
+                tooltip: "delete script";
+                danger: true;
+                clicked => { bridge.delete_script(); }
+            }
+        }
+        card {
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    labeled {
+                        text: "name";
+                        error: bridge.sc_name_error;
+                        horizontal-stretch: 1;
+                        LineEdit {
+                            text: bridge.sc_name;
+                            edited(value) => { bridge.script_name_edited(value); }
+                        }
+                    }
+                    labeled {
+                        text: "kind";
+                        horizontal-stretch: 1;
+                        ComboBox {
+                            model: ["module", "command"];
+                            current-index <=> bridge.sc_role_index;
+                            selected => { bridge.script_role_changed(self.current-index); }
+                        }
+                    }
+                }
+                caption { text: bridge.sc_usage; }
+            }
+        }
+        TextEdit {
+            vertical-stretch: 1;
+            text: bridge.sc_source;
+            font-family: theme.mono;
+            font-size: 13px;
+            wrap: no-wrap;
+            edited(value) => { bridge.script_source_edited(value); }
+        }
+    }
+}

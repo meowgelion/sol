@@ -105,6 +105,26 @@ pub fn example_project() -> project {
     vibe.actions.clear();
     project.commands.push(vibe);
 
+    // javascript: a module that a command runs, and a hand-written command
+    project.scripts.push(crate::model::script {
+        name: "dice".into(),
+        role: crate::model::script_role::module,
+        source: crate::scripts::module_template.into(),
+    });
+    project.scripts.push(crate::model::script {
+        name: "echo".into(),
+        role: crate::model::script_role::command,
+        source: crate::scripts::command_template.into(),
+    });
+    project.commands.push(command {
+        name: "dice".into(),
+        description: "roll a die with javascript".into(),
+        category: "fun".into(),
+        mode: crate::model::command_mode::script,
+        script: "dice".into(),
+        ..Default::default()
+    });
+
     project.events.push(crate::model::event_handler {
         event: "guild_member_add".into(),
         filter: String::new(),

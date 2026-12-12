@@ -69,6 +69,12 @@ export struct link_view {
     to: int,
 }
 
+export struct script_row {
+    name: string,
+    role: string,
+    lines: int,
+}
+
 export global bridge {
     // shell
     in-out property <string> page: "home";
@@ -169,6 +175,23 @@ export global bridge {
     callback center_view();
     callback zoom_by(float /* factor */, float /* around x */, float /* around y */);
     callback tidy_graph();
+
+    // scripts page
+    in property <[script_row]> scripts;
+    in property <int> selected_script: -1;
+    in property <string> sc_name;
+    in property <string> sc_name_error;
+    in-out property <int> sc_role_index;
+    in property <string> sc_source;
+    in property <string> sc_usage;
+
+    callback select_script(int);
+    callback new_script();
+    callback import_script();
+    callback delete_script();
+    callback script_name_edited(string);
+    callback script_role_changed(int);
+    callback script_source_edited(string);
 
     // events page
     in property <[event_row]> events;

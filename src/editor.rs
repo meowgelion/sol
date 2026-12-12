@@ -4,7 +4,7 @@
 use crate::catalog::{self, field_kind, where_allowed};
 use crate::model::{action, script_role};
 use crate::state::{self, shared};
-use crate::{action_row, app_window, bridge, command_row, event_row, field_row, link_view, node_view, option_row, palette_row};
+use crate::{action_row, app_window, bridge, command_row, event_row, field_row, link_view, node_view, option_row, palette_row, script_row};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -21,6 +21,7 @@ pub struct models {
     pub script_names: Rc<VecModel<SharedString>>,
     pub nodes: Rc<VecModel<node_view>>,
     pub links: Rc<VecModel<link_view>>,
+    pub scripts: Rc<VecModel<script_row>>,
 }
 
 impl models {
@@ -35,6 +36,7 @@ impl models {
             script_names: Rc::new(VecModel::default()),
             nodes: Rc::new(VecModel::default()),
             links: Rc::new(VecModel::default()),
+            scripts: Rc::new(VecModel::default()),
         }
     }
 
@@ -49,6 +51,7 @@ impl models {
         bridge.set_script_names(ModelRc::from(self.script_names.clone()));
         bridge.set_nodes(ModelRc::from(self.nodes.clone()));
         bridge.set_links(ModelRc::from(self.links.clone()));
+        bridge.set_scripts(ModelRc::from(self.scripts.clone()));
     }
 }
 
@@ -61,6 +64,7 @@ pub struct selection {
     pub action: Option<usize>,
     /// index into the graph's nodes
     pub node: Option<usize>,
+    pub script: Option<usize>,
 }
 
 #[derive(Clone)]

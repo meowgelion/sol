@@ -15,6 +15,7 @@ mod graph_page;
 mod home;
 mod model;
 mod sample;
+mod scripts;
 mod state;
 
 use slint::ComponentHandle;
@@ -116,6 +117,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 if !c.st.borrow().project.events.is_empty() {
                     sel.event = Some(0);
                 }
+                if !c.st.borrow().project.scripts.is_empty() {
+                    sel.script = Some(0);
+                }
             }
             state::push_project(&c.ui(), &c.st);
             editor::push_script_names(&c);
@@ -123,6 +127,8 @@ fn main() -> Result<(), slint::PlatformError> {
             commands::push_detail(&c);
             events::push_list(&c);
             events::push_detail(&c);
+            scripts::push_list(&c);
+            scripts::push_detail(&c);
             editor::push_actions(&c);
         }
     };
@@ -139,6 +145,7 @@ fn main() -> Result<(), slint::PlatformError> {
     };
     editor::wire(&c, after_action_change, Rc::new(graph_page::add_node), Rc::new(graph_page::node_field_edited));
     graph_page::wire(&c);
+    scripts::wire(&c);
 
     ui.global::<bridge>().on_page_changed({
         let c = c.clone();
@@ -157,6 +164,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 "events" => {
                     events::push_list(&c);
                     events::push_detail(&c);
+                }
+                "scripts" => {
+                    scripts::push_list(&c);
+                    scripts::push_detail(&c);
                 }
                 "graph" => {
                     graph_page::push(&c);
