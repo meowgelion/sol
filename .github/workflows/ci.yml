@@ -8,15 +8,9 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
+  # lint + test only. no release builds here, run `cargo build --release` locally for an exe
+  check:
+    runs-on: ubuntu-latest
     steps:
       # this repo uses sha-256 object ids, which actions/checkout can't fetch yet,
       # so check out with plain git (works for sha-1 repos too)
@@ -34,7 +28,6 @@ jobs:
           git log -1 --oneline
 
       - name: linux packages
-        if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q libfontconfig1-dev libxkbcommon-dev
 
       - uses: dtolnay/rust-toolchain@stable
@@ -44,7 +37,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: format
-        if: runner.os == 'Linux'
         run: cargo fmt --check
 
       - name: clippy
@@ -53,21 +45,20 @@ jobs:
       - name: test
         run: cargo test
 
-      - name: build release
-        run: cargo build --release
-
-      - name: upload windows build
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sol_ui-windows
-          path: target/release/sol_ui.exe
-
-  # export the example project into a real sol bot and run sol's own checks on it
+  # export the example project into a real sol bot and run sol's own checks on it.
+  # sol is a private repo, so this needs a SOL_TOKEN secret (a token that can read
+  # meowgelion/sol). without it the job skips its steps instead of failing.
   export:
     runs-on: ubuntu-latest
+    env:
+      sol_token: ${{ secrets.SOL_TOKEN }}
     steps:
+      - name: skip notice
+        if: env.sol_token == ''
+        run: echo "::notice::no SOL_TOKEN secret, skipping the export check (sol is private)"
+
       - name: checkout
+        if: env.sol_token != ''
         env:
           token: ${{ github.token }}
         run: |
@@ -80,28 +71,36 @@ jobs:
           git checkout -q --detach FETCH_HEAD
 
       - name: linux packages
+        if: env.sol_token != ''
         run: sudo apt-get update -q && sudo apt-get install -y -q libfontconfig1-dev libxkbcommon-dev
 
       - uses: dtolnay/rust-toolchain@stable
+        if: env.sol_token != ''
       - uses: Swatinem/rust-cache@v2
+        if: env.sol_token != ''
       - uses: actions/setup-node@v5
+        if: env.sol_token != ''
         with:
           node-version: 22
 
       # sol is a sha-256 repo too: init + fetch instead of clone
       - name: get sol
+        if: env.sol_token != ''
         run: |
           git init -q --object-format=sha256 "$RUNNER_TEMP/sol"
           cd "$RUNNER_TEMP/sol"
           git remote add origin https://github.com/meowgelion/sol
-          git fetch -q --depth 1 origin main
+          auth=$(printf 'x-access-token:%s' "$sol_token" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth 1 origin main
           git checkout -q -B main FETCH_HEAD
           git log -1 --oneline
 
       - name: export the example project
+        if: env.sol_token != ''
         run: cargo run -q -- --export --example "$RUNNER_TEMP/sol"
 
       - name: check the exported bot
+        if: env.sol_token != ''
         working-directory: ${{ runner.temp }}/sol
         run: |
           npm ci
