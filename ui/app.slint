@@ -1,9 +1,9 @@
 // root window: navigation pane on the left, the current page on a rounded
 // content layer on the right (like a winui 3 app with NavigationView).
 
+import { Palette } from "std-widgets.slint";
 import { theme } from "theme.slint";
 import { nav_pane, nav_entry } from "nav.slint";
-import { empty_state } from "components.slint";
 import { bridge } from "bridge.slint";
 import { home_page } from "pages/home.slint";
 import { commands_page } from "pages/commands.slint";
@@ -11,6 +11,7 @@ import { events_page } from "pages/events.slint";
 import { graph_page } from "pages/graph.slint";
 import { scripts_page } from "pages/scripts.slint";
 import { run_page } from "pages/run.slint";
+import { settings_page } from "pages/settings.slint";
 
 export { theme, bridge }
 
@@ -28,42 +29,59 @@ export component app_window inherits Window {
     property <string> current_page: bridge.page;
     changed current_page => { bridge.page_changed(self.current_page); }
 
-    HorizontalLayout {
-        nav_pane {
-            entries: [
-                { id: "home", label: "home", icon: @image-url("icons/home.svg") },
-                { id: "commands", label: "commands", icon: @image-url("icons/commands.svg") },
-                { id: "events", label: "events", icon: @image-url("icons/events.svg") },
-                { id: "graph", label: "node graph", icon: @image-url("icons/graph.svg") },
-                { id: "scripts", label: "scripts", icon: @image-url("icons/scripts.svg") },
-                { id: "run", label: "run bot", icon: @image-url("icons/play.svg") },
-            ];
-            footer_entries: [
-                { id: "settings", label: "settings", icon: @image-url("icons/settings.svg") },
-            ];
-            current <=> bridge.page;
-            compact <=> bridge.nav_compact;
-            project_name: bridge.project_name;
-            dirty: bridge.dirty;
+    // light / dark / follow windows
+    property <int> theme_choice: bridge.theme_index;
+    init => { root.apply_theme(); }
+    changed theme_choice => { root.apply_theme(); }
+    function apply_theme() {
+        Palette.color-scheme = root.theme_choice == 1 ? ColorScheme.light : root.theme_choice == 2 ? ColorScheme.dark : ColorScheme.unknown;
+    }
+
+
+    // ctrl+s from anywhere: text boxes pass keys they don't use up to here
+    shortcuts := FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.modifiers.control && (event.text == "s" || event.text == "S") {
+                bridge.save_project();
+                return accept;
+            }
+            reject
         }
 
-        // content layer with the rounded top-left corner winui uses
-        Rectangle {
-            background: theme.layer;
-            border-top-left-radius: theme.radius;
-            border-width: 1px;
-            border-color: theme.stroke;
+        HorizontalLayout {
+            nav_pane {
+                entries: [
+                    { id: "home", label: "home", icon: @image-url("icons/home.svg") },
+                    { id: "commands", label: "commands", icon: @image-url("icons/commands.svg") },
+                    { id: "events", label: "events", icon: @image-url("icons/events.svg") },
+                    { id: "graph", label: "node graph", icon: @image-url("icons/graph.svg") },
+                    { id: "scripts", label: "scripts", icon: @image-url("icons/scripts.svg") },
+                    { id: "run", label: "run bot", icon: @image-url("icons/play.svg") },
+                ];
+                footer_entries: [
+                    { id: "settings", label: "settings", icon: @image-url("icons/settings.svg") },
+                ];
+                current <=> bridge.page;
+                compact <=> bridge.nav_compact;
+                project_name: bridge.project_name;
+                dirty: bridge.dirty;
+            }
 
-            if bridge.page == "home": home_page { }
-            if bridge.page == "commands": commands_page { }
-            if bridge.page == "events": events_page { }
-            if bridge.page == "graph": graph_page { }
-            if bridge.page == "scripts": scripts_page { }
-            if bridge.page == "run": run_page { }
-            if bridge.page == "settings": empty_state {
-                icon: @image-url("icons/logo.svg");
-                title: bridge.page;
-                body: "coming soon";
+            // content layer with the rounded top-left corner winui uses
+            Rectangle {
+                background: theme.layer;
+                border-top-left-radius: theme.radius;
+                border-width: 1px;
+                border-color: theme.stroke;
+
+                if bridge.page == "home": home_page { }
+                if bridge.page == "commands": commands_page { }
+                if bridge.page == "events": events_page { }
+                if bridge.page == "graph": graph_page { }
+                if bridge.page == "scripts": scripts_page { }
+                if bridge.page == "run": run_page { }
+                if bridge.page == "settings": settings_page { }
             }
         }
     }

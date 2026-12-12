@@ -220,6 +220,12 @@ export global bridge {
     callback stop_bot();
     callback clear_console();
 
+    // settings
+    in-out property <int> theme_index: 0; // system, light, dark
+    in-out property <bool> snap_to_grid: true;
+    in property <string> app_version;
+    callback settings_changed();
+
     // events page
     in property <[event_row]> events;
     in property <int> selected_event: -1;

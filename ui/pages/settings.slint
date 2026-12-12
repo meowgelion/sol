@@ -1,0 +1,154 @@
+import { ScrollView, ComboBox, Switch, AboutSlint } from "std-widgets.slint";
+import { theme } from "../theme.slint";
+import { bridge } from "../bridge.slint";
+import { card, caption, section_title, page_header } from "../components.slint";
+
+// a winui-style settings row: title + description on the left, control on the right
+component setting_row inherits card {
+    in property <string> title;
+    in property <string> description;
+    in property <image> icon;
+    height: 68px;
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        spacing: 16px;
+        Image {
+            source: root.icon;
+            width: 18px;
+            colorize: theme.text;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: theme.text;
+            }
+            caption { text: root.description; }
+        }
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+}
+
+component shortcut inherits HorizontalLayout {
+    in property <string> keys;
+    in property <string> does;
+    spacing: 12px;
+    Rectangle {
+        width: 90px;
+        height: 24px;
+        border-radius: theme.radius_small;
+        background: theme.subtle_hover;
+        border-width: 1px;
+        border-color: theme.stroke;
+        Text {
+            text: root.keys;
+            font-family: theme.mono;
+            font-size: theme.caption;
+            color: theme.text;
+        }
+    }
+    caption {
+        text: root.does;
+        vertical-alignment: center;
+    }
+}
+
+export component settings_page inherits ScrollView {
+    VerticalLayout {
+        padding: 36px;
+        padding-top: 28px;
+        spacing: 6px;
+        alignment: start;
+
+        page_header { title: "settings"; }
+        Rectangle { height: 14px; }
+
+        section_title { text: "appearance"; }
+        setting_row {
+            title: "app theme";
+            description: "match windows, or pick light or dark";
+            icon: @image-url("../icons/settings.svg");
+            ComboBox {
+                width: 160px;
+                model: ["use system setting", "light", "dark"];
+                current-index <=> bridge.theme_index;
+                selected => { bridge.settings_changed(); }
+            }
+        }
+
+        Rectangle { height: 14px; }
+        section_title { text: "node graph"; }
+        setting_row {
+            title: "snap to grid";
+            description: "line nodes up on a 12px grid when you drop them";
+            icon: @image-url("../icons/graph.svg");
+            Switch {
+                checked <=> bridge.snap_to_grid;
+                toggled => { bridge.settings_changed(); }
+            }
+        }
+
+        Rectangle { height: 14px; }
+        section_title { text: "keyboard"; }
+        card {
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                shortcut {
+                    keys: "ctrl + s";
+                    does: "save the project";
+                }
+                shortcut {
+                    keys: "delete";
+                    does: "delete the selected node (node graph)";
+                }
+                shortcut {
+                    keys: "esc";
+                    does: "cancel connecting nodes";
+                }
+                shortcut {
+                    keys: "scroll";
+                    does: "zoom the node graph";
+                }
+            }
+        }
+
+        Rectangle { height: 14px; }
+        section_title { text: "about"; }
+        card {
+            HorizontalLayout {
+                padding: 18px;
+                spacing: 18px;
+                Image {
+                    source: @image-url("../icons/logo.svg");
+                    width: 48px;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        text: "sol ui " + bridge.app_version;
+                        color: theme.text;
+                        font-weight: 600;
+                    }
+                    caption { text: "a visual bot maker for the sol discord framework. exports plain typescript you own."; }
+                    caption {
+                        text: "github.com/meowgelion/sol · github.com/meowgelion/sol-ui";
+                        color: theme.text_tertiary;
+                    }
+                }
+                AboutSlint {
+                    width: 180px;
+                }
+            }
+        }
+    }
+}

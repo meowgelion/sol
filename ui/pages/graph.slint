@@ -373,6 +373,7 @@ component graph_canvas inherits Rectangle {
 export component graph_page inherits VerticalLayout {
     // command bar
     HorizontalLayout {
+        vertical-stretch: 0;
         padding: 16px;
         padding-left: 28px;
         padding-top: 20px;
@@ -419,12 +420,14 @@ export component graph_page inherits VerticalLayout {
     }
 
     if bridge.graph_commands.length == 0: empty_state {
+        vertical-stretch: 1;
         icon: @image-url("../icons/graph.svg");
         title: "no commands yet";
         body: "make a command first, then build its logic here as a graph.";
     }
 
     if bridge.graph_commands.length > 0 && !bridge.graph_mode_ok: empty_state {
+        vertical-stretch: 1;
         icon: @image-url("../icons/graph.svg");
         title: "/" + bridge.graph_command_name + " uses a list of actions";
         body: "turn it into a node graph to branch with if / else. its actions become connected nodes.";

@@ -96,6 +96,28 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let ui = app_window::new()?;
     ui.global::<theme>().set_mono(mono_font().into());
+    {
+        let config = &st.borrow().config;
+        let bridge = ui.global::<bridge>();
+        bridge.set_app_version(concat!("v", env!("CARGO_PKG_VERSION")).into());
+        bridge.set_theme_index(match config.theme.as_str() {
+            "light" => 1,
+            "dark" => 2,
+            _ => 0,
+        });
+        bridge.set_snap_to_grid(config.snap_to_grid);
+    }
+    ui.global::<bridge>().on_settings_changed({
+        let (ui, st) = (ui.as_weak(), st.clone());
+        move || {
+            let ui = ui.unwrap();
+            let bridge = ui.global::<bridge>();
+            let mut st = st.borrow_mut();
+            st.config.theme = ["system", "light", "dark"][bridge.get_theme_index().clamp(0, 2) as usize].into();
+            st.config.snap_to_grid = bridge.get_snap_to_grid();
+            config::save(&st.config);
+        }
+    });
     let models = Rc::new(editor::models::new());
     models.attach(&ui);
     let c = editor::ctx {
